@@ -1,0 +1,410 @@
+use core::fmt::Debug;
+use std::fmt::Display;
+
+/*
+
+How to represent a piece position/rotation?
+
+Idea: fit pieces into place by their top-row pixel that is furthest left.
+
+For example, a 2x3 rectangle has only two orientations:
+*..    *.
+... -> ..
+       ..
+
+A 2x3 L-shaped piece would have:
+*   *   *   * *. *. *.. *..
+... .   . ... .   . .     .
+    .. ..     .   .
+
+A bar with an offset protrusion would have:
+ *     *  *... *... *  *   *  *
+.... ....  .     .  .. .   . ..
+                    .  .. ..  .
+                    .  .   .  .
+
+A T-shaped piece would have 4 orientations:
+*   * *..  *
+.. ..  .  ...
+.   .
+
+I think with this representation, then I could recursively find all solutions,
+by picking the top row with empty pixels, and trying each piece such that its top-left
+pixel fills that hole.
+
+A board would be an NxM array, with some holes already filled.
+......
+......
+......
+...x..
+
+An attempted fit would either return a new board, e.g.
+aaaa..
+.a....
+...x..
+
+or a failure (a piece tried to extend outside the board, or collided with another piece.)
+
+Because each permutation of pieces leads to a deterministic solution, a list of piece
+permutations will lead to a list of solutions.
+
+*/
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pixel {
+    pub x: u8,
+    pub y: u8,
+}
+
+/// Implement ordering by row then column (y then x)
+impl PartialOrd for Pixel {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Pixel {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let tup = (self.y, self.x);
+        let other = (other.y, other.x);
+        tup.cmp(&other)
+    }
+}
+
+impl From<(u8, u8)> for Pixel {
+    fn from((x, y): (u8, u8)) -> Self {
+        Pixel { x, y }
+    }
+}
+
+impl From<&(u8, u8)> for Pixel {
+    fn from((x, y): &(u8, u8)) -> Self {
+        Pixel { x: *x, y: *y }
+    }
+}
+
+// contains a description of the piece geometry,
+// along with tools to rotate it through all the
+// unique orientations.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Piece {
+    pub pixels: Vec<Pixel>,
+}
+
+impl Display for Piece {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use std::fmt::Write;
+
+        let mut row = 0;
+        let mut col = 0;
+        for pixel in &self.pixels {
+            if pixel.y > row {
+                assert!(pixel.y - row == 1);
+                f.write_char('\n')?;
+                row = pixel.y;
+                col = 0;
+            }
+            let spaces = pixel.x - col;
+            for _ in 0..spaces {
+                f.write_char(' ')?;
+            }
+            f.write_char('.')?;
+            col += spaces + 1;
+        }
+
+        // End with a newline.
+        if col != 0 {
+            f.write_char('\n')?;
+        }
+        Ok(())
+    }
+}
+
+impl Piece {
+    /// Convert to canonical form.
+    ///
+    /// The leftmost pixel must be at X=0.
+    /// The topmost pixel must be at Y=0.
+    /// The pixels must be sorted by Y value (row), then by X value.
+    fn canonical(mut self) -> Self {
+        self.pixels.sort();
+        let min_y = self.pixels.first().unwrap().y;
+        let mut min_x = u8::MAX;
+        for pixel in &mut self.pixels {
+            if pixel.x < min_x {
+                min_x = pixel.x;
+            }
+        }
+        for pixel in &mut self.pixels {
+            pixel.y -= min_y;
+            pixel.x -= min_x;
+        }
+        self
+    }
+
+    /// Rotate clockwise.
+    pub fn rotate(&self) -> Self {
+        // A clockwise rotation means:
+        // X = -Y (or N-Y for any integer N)
+        // Y = X
+        let mut piece = self.clone();
+        for pixel in &mut piece.pixels {
+            let x = pixel.x;
+            // To ensure we don't underflow, push everything way out to the right.
+            // This will be corrected by the call to canonical().
+            pixel.x = u8::MAX - pixel.y;
+            pixel.y = x;
+        }
+
+        piece.canonical()
+    }
+
+    pub fn flip(&self) -> Self {
+        // A flip means:
+        // X = -X (or N-X for any integer N)
+        let mut piece = self.clone();
+        for pixel in &mut piece.pixels {
+            // To ensure we don't underflow, push everything way out to the right.
+            // This will be corrected by the call to canonical().
+            pixel.x = u8::MAX - pixel.x;
+        }
+
+        piece.canonical()
+    }
+}
+
+fn create_choices<T, const N: usize>(pixels: [T; N]) -> Choice<Piece>
+where
+    T: Into<Pixel>,
+{
+    let piece1 = Piece {
+        pixels: pixels.into_iter().map(|t| t.into()).collect(),
+    }
+    .canonical();
+
+    let piece2 = piece1.rotate();
+    let piece3 = piece2.rotate();
+    let piece4 = piece3.rotate();
+    let piece5 = piece4.flip();
+    let piece6 = piece5.rotate();
+    let piece7 = piece6.rotate();
+    let piece8 = piece7.rotate();
+
+    let mut choices = vec![
+        piece1, piece2, piece3, piece4, piece5, piece6, piece7, piece8,
+    ];
+    choices.sort();
+    choices.dedup();
+
+    Choice { choices }
+}
+
+fn create_pieces() -> Vec<Choice<Piece>> {
+    let mut pieces = vec![];
+
+    // 2x3 rectangle
+    let p1 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)];
+    pieces.push(create_choices(p1));
+
+    // 2x3 rectangle with corner missing
+    let p2 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)];
+    pieces.push(create_choices(p2));
+
+    // Square L
+    let p3 = [(0, 0), (0, 1), (0, 2), (1, 0), (2, 0)];
+    pieces.push(create_choices(p3));
+
+    // Long L
+    let p4 = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0)];
+    pieces.push(create_choices(p4));
+
+    // C shape
+    let p5 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2)];
+    pieces.push(create_choices(p5));
+
+    // Long zigzag
+    let p6 = [(0, 0), (1, 0), (1, 1), (2, 1), (3, 1)];
+    pieces.push(create_choices(p6));
+
+    // Square zigzag
+    let p7 = [(0, 0), (1, 0), (1, 1), (1, 2), (2, 2)];
+    pieces.push(create_choices(p7));
+
+    // Asymmetric T
+    let p8 = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 1)];
+    pieces.push(create_choices(p8));
+
+    pieces
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Choice<T> {
+    pub choices: Vec<T>,
+}
+
+impl<T> Display for Choice<T>
+where
+    T: Display,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use std::fmt::Write;
+
+        let mut newline = false;
+        for p in &self.choices {
+            if newline {
+                f.write_char('\n')?;
+            } else {
+                newline = true;
+            }
+            p.fmt(f)?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PermGen<T> {
+    // Stores a bunch of choices, and provides an iterator
+    // that can generate all permutations.
+    pub items: Vec<T>,
+    pub prefix: Vec<T>,
+    pub index: usize,
+}
+
+#[derive(Debug)]
+pub enum PermStep<T> {
+    Done,
+    Perm(Vec<T>),
+    Child(PermGen<T>),
+}
+
+impl<T> PermGen<T>
+where
+    T: Debug + Clone,
+{
+    fn new(items: &[T]) -> Self {
+        Self {
+            prefix: vec![],
+            items: Vec::from(items),
+            index: 0,
+        }
+    }
+
+    // Return the next child if we can, otherwise None.
+    fn next_child(&mut self) -> Option<Self> {
+        if self.index >= self.items.len() {
+            return None;
+        }
+
+        let mut prefix = self.prefix.clone();
+        prefix.push(self.items[self.index].clone());
+        let items_left = &self.items[..self.index];
+        let items_right = &self.items[self.index + 1..];
+        let items = [items_left, items_right]
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect();
+
+        // Mutate self so next time we'll return the next possible child.
+        self.index += 1;
+
+        Some(Self {
+            prefix,
+            items,
+            index: 0,
+        })
+    }
+
+    fn gen(&mut self) -> PermStep<T> {
+        match self.items.len() {
+            0 => {
+                // In practice, this will never happen because
+                // we'll return a permutation when we reach 1,
+                // and then discard the PermGen.
+                panic!("items vec is empty");
+            }
+            1 => {
+                let mut result = self.prefix.clone();
+                result.push(self.items.last().unwrap().clone());
+                PermStep::Perm(result)
+            }
+            _ => match self.next_child() {
+                Some(child) => PermStep::Child(child),
+                None => PermStep::Done,
+            },
+        }
+    }
+}
+
+fn main() {
+    let pieces = create_pieces();
+
+    for (ii, p) in pieces.iter().enumerate() {
+        println!("piece #{}:\n{}", ii, p);
+    }
+
+    
+
+    let perms = PermGen::new(&["A", "B", "C", "D"]);
+
+    let mut stack = Vec::new();
+    stack.push(perms);
+
+    loop {
+        let perm_gen = match stack.last_mut() {
+            None => {
+                break;
+            }
+            Some(p) => p,
+        };
+
+        match perm_gen.gen() {
+            PermStep::Done => {
+                stack.pop();
+            }
+            PermStep::Perm(p) => {
+                println!("permutation: {:?}", p);
+                stack.pop();
+            }
+            PermStep::Child(c) => {
+                stack.push(c);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_piece_display() {
+        let piece = Piece {
+            pixels: vec![Pixel { x: 0, y: 0 }, Pixel { x: 1, y: 1 }],
+        };
+        let s = format!("{}", piece);
+        assert_eq!(s, ".\n .\n");
+
+        let s2 = format!("{}", piece.flip());
+        assert_eq!(s2, " .\n.\n");
+
+        let s3 = format!("{}", piece.rotate());
+        assert_eq!(s3, " .\n.\n");
+    }
+
+    #[test]
+    fn test_piece_choices() {
+        let choices = create_choices([(1, 2)]);
+        assert_eq!(choices.choices.len(), 1);
+
+        let choices = create_choices([(1, 2), (2, 1)]);
+        assert_eq!(choices.choices.len(), 2);
+
+        let choices = create_choices([(1, 2), (2, 1), (2, 2)]);
+        assert_eq!(choices.choices.len(), 4);
+
+        let choices = create_choices([(1, 1), (2, 1), (3, 2)]);
+        assert_eq!(choices.choices.len(), 8);
+    }
+}
