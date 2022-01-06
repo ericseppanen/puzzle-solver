@@ -171,6 +171,92 @@ impl Piece {
 
         piece.canonical()
     }
+
+    /// The offset of the first top-row pixel, from the piece left side.
+    pub fn top_offset(&self) -> u8 {
+        self.pixels[0].x
+    }
+}
+
+const BOARD_WIDTH: usize = 10;
+const BOARD_HEIGHT: usize = 10;
+
+#[derive(Clone)]
+pub struct Board {
+    pub squares: [bool; BOARD_WIDTH * BOARD_HEIGHT],
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            squares: [false; BOARD_WIDTH * BOARD_HEIGHT],
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Collision;
+
+impl Board {
+    pub fn fill_square(&mut self, pixel: &Pixel, offset: &Pixel) -> Result<(), Collision> {
+        let x = (pixel.x + offset.x) as usize;
+        let y = (pixel.y + offset.y) as usize;
+        if x >= BOARD_WIDTH {
+            eprintln!("off x edge");
+            return Err(Collision);
+        }
+        if y >= BOARD_HEIGHT {
+            eprintln!("off y edge");
+            return Err(Collision);
+        }
+
+        let raw_offset = y * BOARD_WIDTH + x;
+
+        dbg!(x);
+        dbg!(y);
+        dbg!(raw_offset);
+
+        let location = &mut self.squares[raw_offset];
+        if *location {
+            eprintln!("hit filled square");
+            return Err(Collision);
+        }
+        *location = true;
+        Ok(())
+    }
+
+    fn first_empty(&self) -> usize {
+        // count the number of true squares.
+        self.squares.iter().take_while(|s| **s).count()
+    }
+
+    fn offset_to_pixel(offset: usize) -> Pixel {
+        let x = offset % BOARD_WIDTH;
+        let y = offset / BOARD_WIDTH;
+        assert!(y < BOARD_HEIGHT);
+        let x: u8 = x.try_into().unwrap();
+        let y: u8 = y.try_into().unwrap();
+        Pixel { x, y }
+    }
+
+    pub fn try_place(&mut self, piece: &Piece) -> Result<(), Collision> {
+        let board_offset = self.first_empty();
+        let piece_offset = piece.top_offset() as usize;
+        dbg!(board_offset);
+        dbg!(piece_offset);
+        let pixel_offset = Board::offset_to_pixel(board_offset + piece_offset);
+
+        for pixel in &piece.pixels {
+            self.fill_square(pixel, &pixel_offset).map_err(|e| {
+                eprintln!(
+                    "failed to fill at {:?} with offset {:?}",
+                    pixel, pixel_offset
+                );
+                e
+            })?;
+        }
+        Ok(())
+    }
 }
 
 fn create_choices<T, const N: usize>(pixels: [T; N]) -> Choice<Piece>
@@ -197,6 +283,20 @@ where
     choices.dedup();
 
     Choice { choices }
+}
+
+fn create_square_pieces() -> Vec<Choice<Piece>> {
+    let mut pieces = vec![];
+
+    // 2x2 square
+    let sq = [(0, 0), (0, 1), (1, 0), (1, 1)];
+    let ch = create_choices(sq);
+    pieces.push(ch.clone());
+    pieces.push(ch.clone());
+    pieces.push(ch.clone());
+    pieces.push(ch);
+
+    pieces
 }
 
 fn create_pieces() -> Vec<Choice<Piece>> {
@@ -391,46 +491,22 @@ where
 }
 
 fn main() {
-    // let pieces = create_pieces();
-    // for (ii, p) in pieces.iter().enumerate() {
-    //     println!("piece #{}:\n{}", ii, p);
-    // }
+    let pieces = create_pieces();
+    //let pieces = create_square_pieces();
 
-    let perms = PermGen::new(&[
-        Choice {
-            choices: vec!['a', 'A'],
-        },
-        Choice {
-            choices: vec!['b', 'B'],
-        },
-        Choice {
-            choices: vec!['c', 'C'],
-        },
-    ]);
+    let perms = PermGen::new(&pieces);
 
-    let mut stack = Vec::new();
-    stack.push(perms);
-
-    loop {
-        let perm_gen = match stack.last_mut() {
-            None => {
-                break;
+    'outer: for (ii, moves) in perms.into_iter().enumerate() {
+        let mut board = Board::default();
+        for (jj, piece) in (&moves).iter().enumerate() {
+            if board.try_place(piece).is_err() {
+                println!("iteration {} failed on move {}", ii, jj);
+                continue 'outer;
             }
-            Some(p) => p,
-        };
-
-        match perm_gen.gen() {
-            PermStep::Done => {
-                stack.pop();
-            }
-            PermStep::Perm(p) => {
-                println!("permutation: {:?}", p);
-                stack.pop();
-            }
-            PermStep::Child(c) => {
-                stack.push(c);
-            }
+            // Placement succeeded, keep going
         }
+        println!("success on iteration {}", ii);
+        break;
     }
 }
 
