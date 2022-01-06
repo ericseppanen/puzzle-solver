@@ -237,7 +237,7 @@ fn create_pieces() -> Vec<Choice<Piece>> {
     pieces
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Choice<T> {
     pub choices: Vec<T>,
 }
@@ -266,9 +266,10 @@ where
 pub struct PermGen<T> {
     // Stores a bunch of choices, and provides an iterator
     // that can generate all permutations.
-    pub items: Vec<T>,
+    pub items: Vec<Choice<T>>,
     pub prefix: Vec<T>,
     pub index: usize,
+    pub choice: usize,
 }
 
 #[derive(Debug)]
@@ -282,22 +283,28 @@ impl<T> PermGen<T>
 where
     T: Debug + Clone,
 {
-    fn new(items: &[T]) -> Self {
+    fn new(items: &[Choice<T>]) -> Self {
         Self {
             prefix: vec![],
             items: Vec::from(items),
             index: 0,
+            choice: 0,
         }
     }
 
     // Return the next child if we can, otherwise None.
     fn next_child(&mut self) -> Option<Self> {
+        // We have exhausted all the available permutations for this prefix.
         if self.index >= self.items.len() {
             return None;
         }
 
         let mut prefix = self.prefix.clone();
-        prefix.push(self.items[self.index].clone());
+        let item = &self.items[self.index];
+        let choice_len = item.choices.len();
+        let x = &item.choices[self.choice];
+        prefix.push(x.clone());
+
         let items_left = &self.items[..self.index];
         let items_right = &self.items[self.index + 1..];
         let items = [items_left, items_right]
@@ -307,27 +314,29 @@ where
             .collect();
 
         // Mutate self so next time we'll return the next possible child.
-        self.index += 1;
+        // First walk the choices of the given index;
+        // then within that choice walk the remaining items.
+        self.choice += 1;
+        if self.choice >= choice_len {
+            self.index += 1;
+            self.choice = 0;
+        }
 
         Some(Self {
             prefix,
             items,
             index: 0,
+            choice: 0,
         })
     }
 
     fn gen(&mut self) -> PermStep<T> {
         match self.items.len() {
             0 => {
-                // In practice, this will never happen because
-                // we'll return a permutation when we reach 1,
-                // and then discard the PermGen.
-                panic!("items vec is empty");
-            }
-            1 => {
-                let mut result = self.prefix.clone();
-                result.push(self.items.last().unwrap().clone());
-                PermStep::Perm(result)
+                // This is perhaps a little inefficient, because
+                // to get here we unnecessarily cloned the prefix,
+                // and new we're cloning it again.
+                PermStep::Perm(self.prefix.clone())
             }
             _ => match self.next_child() {
                 Some(child) => PermStep::Child(child),
@@ -337,16 +346,67 @@ where
     }
 }
 
-fn main() {
-    let pieces = create_pieces();
+impl<T> IntoIterator for PermGen<T>
+where
+    T: Debug + Clone,
+{
+    type Item = Vec<T>;
 
-    for (ii, p) in pieces.iter().enumerate() {
-        println!("piece #{}:\n{}", ii, p);
+    type IntoIter = PermIter<T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        PermIter { stack: vec![self] }
     }
+}
 
-    
+pub struct PermIter<T> {
+    stack: Vec<PermGen<T>>,
+}
 
-    let perms = PermGen::new(&["A", "B", "C", "D"]);
+impl<T> Iterator for PermIter<T>
+where
+    T: Debug + Clone,
+{
+    type Item = Vec<T>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let perm_gen = self.stack.last_mut()?;
+            match perm_gen.gen() {
+                PermStep::Done => {
+                    self.stack.pop();
+                    continue;
+                }
+                PermStep::Perm(p) => {
+                    self.stack.pop();
+                    return Some(p);
+                }
+                PermStep::Child(c) => {
+                    self.stack.push(c);
+                    continue;
+                }
+            }
+        }
+    }
+}
+
+fn main() {
+    // let pieces = create_pieces();
+    // for (ii, p) in pieces.iter().enumerate() {
+    //     println!("piece #{}:\n{}", ii, p);
+    // }
+
+    let perms = PermGen::new(&[
+        Choice {
+            choices: vec!['a', 'A'],
+        },
+        Choice {
+            choices: vec!['b', 'B'],
+        },
+        Choice {
+            choices: vec!['c', 'C'],
+        },
+    ]);
 
     let mut stack = Vec::new();
     stack.push(perms);
@@ -406,5 +466,29 @@ mod tests {
 
         let choices = create_choices([(1, 1), (2, 1), (3, 2)]);
         assert_eq!(choices.choices.len(), 8);
+    }
+
+    #[test]
+    fn perm_test() {
+        let perms = PermGen::new(&[
+            Choice {
+                choices: vec!['a', 'A'],
+            },
+            Choice {
+                choices: vec!['b', 'B'],
+            },
+            Choice {
+                choices: vec!['c', 'C'],
+            },
+        ]);
+
+        let mut iter = perms.into_iter();
+
+        assert_eq!(iter.next().unwrap(), vec!['a', 'b', 'c']);
+        assert_eq!(iter.next().unwrap(), vec!['a', 'b', 'C']);
+        assert_eq!(iter.next().unwrap(), vec!['a', 'B', 'c']);
+
+        // 48 total iterations, minus those examined above.
+        assert_eq!(iter.count(), 45);
     }
 }
