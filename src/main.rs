@@ -2,6 +2,8 @@ use core::fmt::Debug;
 use log::{debug, error, info, trace};
 use std::fmt::Display;
 
+const FIND_ALL: bool = false;
+
 /*
 
 How to represent a piece position/rotation?
@@ -510,11 +512,14 @@ where
     }
 }
 
-fn main() {
-    dumb_logger::init();
-
-    let pieces = create_pieces();
-    //let pieces = create_square_pieces();
+fn board_for_date(month: usize, day: usize) -> Board {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let month = month - 1;
+    info!("board for {} {}", MONTHS[month], day);
+    assert!(day <= 31);
+    let day = day - 1;
 
     let mut board = Board::default();
 
@@ -526,18 +531,32 @@ fn main() {
     board.fill_square('░', 5, 6).unwrap();
     board.fill_square('░', 6, 6).unwrap();
 
-    // Jan 6
-    board.fill_square('*', 0, 0).unwrap();
-    board.fill_square('*', 5, 2).unwrap();
+    // Months start at offset 0.
+    let month_pixel = Board::offset_to_pixel(month);
+    let (mx, my) = (month_pixel.x.into(), month_pixel.y.into());
+    board.fill_square('*', mx, my).unwrap();
 
+    // Days start at x=0, y=2.
+    let day1_offset = BOARD_WIDTH * 2;
+    let day_offset = day1_offset + day;
+    let day_pixel = Board::offset_to_pixel(day_offset);
+    let (dx, dy) = (day_pixel.x.into(), day_pixel.y.into());
+    board.fill_square('*', dx, dy).unwrap();
+
+    board
+}
+
+fn solve(board: Board, pieces: Vec<Choice<Piece>>) {
     let tup = (board, PermGen::new(&pieces));
     let mut stack = vec![tup];
+
+    let mut solutions_count = 0usize;
 
     loop {
         let (board, perm_gen) = match stack.last_mut() {
             Some(p) => p,
             None => {
-                error!("stack ran out");
+                error!("no more solutions (found {})", solutions_count);
                 break;
             }
         };
@@ -553,9 +572,14 @@ fn main() {
             PermStep::Perm(_p) => {
                 // We have returned a complete permutation.
                 // That means... we're done?
-                info!("SOLVED!\n");
+                debug!("SOLVED!\n");
+                solutions_count += 1;
                 info!("{}", board);
-                return;
+                if FIND_ALL {
+                    stack.pop();
+                } else {
+                    return;
+                }
             }
             PermStep::Child(c) => {
                 trace!("new child");
@@ -582,6 +606,17 @@ fn main() {
                 }
             }
         }
+    }
+}
+
+fn main() {
+    dumb_logger::init();
+
+    let pieces = create_pieces();
+
+    for day in 1..=31 {
+        let board = board_for_date(1, day);
+        solve(board, pieces.clone());
     }
 }
 
