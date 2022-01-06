@@ -214,9 +214,7 @@ impl Display for Board {
 pub struct Collision;
 
 impl Board {
-    pub fn fill_square(&mut self, id: char, pixel: &Pixel, offset: &Pixel) -> Result<(), Collision> {
-        let x = (pixel.x + offset.x) as usize;
-        let y = (pixel.y + offset.y) as usize;
+    pub fn fill_square(&mut self, id: char, x: usize, y: usize) -> Result<(), Collision> {
         if x >= BOARD_WIDTH {
             eprintln!("off x edge");
             return Err(Collision);
@@ -234,7 +232,7 @@ impl Board {
 
         let location = &mut self.squares[raw_offset];
         if location.is_some() {
-            eprintln!("hit filled square");
+            eprintln!("hit filled square at offset {}", raw_offset);
             return Err(Collision);
         }
         *location = Some(id);
@@ -256,19 +254,23 @@ impl Board {
     }
 
     pub fn try_place(&mut self, piece: &Piece) -> Result<(), Collision> {
-        let board_offset = self.first_empty();
-        let mut offset = Board::offset_to_pixel(board_offset);
+        let board_raw_offset = self.first_empty();
+        let offset = Board::offset_to_pixel(board_raw_offset);
         let piece_offset = piece.top_offset();
-        offset.x = offset.x.checked_sub(piece_offset).ok_or(Collision)?;
+        let x = offset.x.checked_sub(piece_offset).ok_or(Collision)?;
+        let y = offset.y;
 
-        dbg!(board_offset);
+        dbg!(board_raw_offset);
         dbg!(piece_offset);
 
         for pixel in &piece.pixels {
-            self.fill_square(piece.id, pixel, &offset).map_err(|e| {
+            let x = (x + pixel.x) as usize;
+            let y = (y + pixel.y) as usize;
+
+            self.fill_square(piece.id, x, y).map_err(|e| {
                 eprintln!(
-                    "failed to fill at {:?} with offset {:?}",
-                    pixel, offset
+                    "failed to fill at {:?} with offset {:?}: ({}, {})",
+                    pixel, offset, x, y
                 );
                 e
             })?;
@@ -304,6 +306,7 @@ where
     Choice { choices }
 }
 
+#[allow(dead_code)]
 fn create_square_pieces() -> Vec<Choice<Piece>> {
     let mut pieces = vec![];
 
@@ -513,7 +516,20 @@ fn main() {
     let pieces = create_pieces();
     //let pieces = create_square_pieces();
 
-    let board = Board::default();
+    let mut board = Board::default();
+
+    // Weird board boundary.
+    board.fill_square('░', 6, 0).unwrap();
+    board.fill_square('░', 6, 1).unwrap();
+    board.fill_square('░', 3, 6).unwrap();
+    board.fill_square('░', 4, 6).unwrap();
+    board.fill_square('░', 5, 6).unwrap();
+    board.fill_square('░', 6, 6).unwrap();
+
+    // Jan 6
+    board.fill_square('*', 0, 0).unwrap();
+    board.fill_square('*', 5, 2).unwrap();
+
     let tup = (board, PermGen::new(&pieces));
     let mut stack = vec![tup];
 
