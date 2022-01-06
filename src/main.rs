@@ -1,4 +1,5 @@
 use core::fmt::Debug;
+use log::{debug, error, info, trace};
 use std::fmt::Display;
 
 /*
@@ -216,23 +217,21 @@ pub struct Collision;
 impl Board {
     pub fn fill_square(&mut self, id: char, x: usize, y: usize) -> Result<(), Collision> {
         if x >= BOARD_WIDTH {
-            eprintln!("off x edge");
+            debug!("off x edge");
             return Err(Collision);
         }
         if y >= BOARD_HEIGHT {
-            eprintln!("off y edge");
+            debug!("off y edge");
             return Err(Collision);
         }
 
         let raw_offset = y * BOARD_WIDTH + x;
 
-        dbg!(x);
-        dbg!(y);
-        dbg!(raw_offset);
+        trace!("fill_square({},{}) -> {}", x, y, raw_offset);
 
         let location = &mut self.squares[raw_offset];
         if location.is_some() {
-            eprintln!("hit filled square at offset {}", raw_offset);
+            debug!("hit filled square at offset {}", raw_offset);
             return Err(Collision);
         }
         *location = Some(id);
@@ -260,15 +259,14 @@ impl Board {
         let x = offset.x.checked_sub(piece_offset).ok_or(Collision)?;
         let y = offset.y;
 
-        dbg!(board_raw_offset);
-        dbg!(piece_offset);
+        trace!("try_place {} {}", board_raw_offset, piece_offset);
 
         for pixel in &piece.pixels {
             let x = (x + pixel.x) as usize;
             let y = (y + pixel.y) as usize;
 
             self.fill_square(piece.id, x, y).map_err(|e| {
-                eprintln!(
+                debug!(
                     "failed to fill at {:?} with offset {:?}: ({}, {})",
                     pixel, offset, x, y
                 );
@@ -513,6 +511,8 @@ where
 }
 
 fn main() {
+    dumb_logger::init();
+
     let pieces = create_pieces();
     //let pieces = create_square_pieces();
 
@@ -537,7 +537,7 @@ fn main() {
         let (board, perm_gen) = match stack.last_mut() {
             Some(p) => p,
             None => {
-                println!("stack ran out");
+                error!("stack ran out");
                 break;
             }
         };
@@ -547,18 +547,18 @@ fn main() {
                 // No more pieces left in this permutation.
                 // That means we're on a hopeless path.
                 // Pop one board off the stack.
-                println!("failed path");
+                debug!("failed path");
                 stack.pop();
             }
             PermStep::Perm(_p) => {
                 // We have returned a complete permutation.
                 // That means... we're done?
-                println!("DONE/WIN?");
-                stack.pop();
+                info!("SOLVED!\n");
+                info!("{}", board);
                 return;
             }
             PermStep::Child(c) => {
-                eprintln!("new child");
+                trace!("new child");
                 // A new child permutation was generated.
                 // Try to place the piece that's at the end
                 // of c.prefix.
@@ -569,12 +569,12 @@ fn main() {
                 let mut new_board = board.clone();
                 match new_board.try_place(piece) {
                     Ok(_) => {
-                        eprintln!("successful placement: {}", piece.id);
-                        eprintln!("{}", new_board);
+                        debug!("successful placement: {}", piece.id);
+                        debug!("{}", new_board);
                         stack.push((new_board, c));
                     }
                     Err(_) => {
-                        eprintln!("failed placement: {}", piece.id);
+                        debug!("failed placement: {}", piece.id);
                         // Don't push the new child onto the stack.
                         // That will cause us to try other paths.
                         // We also discard the failed board.
