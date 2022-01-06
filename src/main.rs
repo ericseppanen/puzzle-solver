@@ -45,8 +45,7 @@ aaaa..
 
 or a failure (a piece tried to extend outside the board, or collided with another piece.)
 
-Because each permutation of pieces leads to a deterministic solution, a list of piece
-permutations will lead to a list of solutions.
+Each permutation of pieces leads to a deterministic solution attempt.
 
 */
 
@@ -88,6 +87,7 @@ impl From<&(u8, u8)> for Pixel {
 // unique orientations.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Piece {
+    pub id: char,
     pub pixels: Vec<Pixel>,
 }
 
@@ -108,7 +108,7 @@ impl Display for Piece {
             for _ in 0..spaces {
                 f.write_char(' ')?;
             }
-            f.write_char('.')?;
+            f.write_char(self.id)?;
             col += spaces + 1;
         }
 
@@ -178,19 +178,35 @@ impl Piece {
     }
 }
 
-const BOARD_WIDTH: usize = 10;
-const BOARD_HEIGHT: usize = 10;
+const BOARD_WIDTH: usize = 7;
+const BOARD_HEIGHT: usize = 7;
 
 #[derive(Clone)]
 pub struct Board {
-    pub squares: [bool; BOARD_WIDTH * BOARD_HEIGHT],
+    pub squares: [Option<char>; BOARD_WIDTH * BOARD_HEIGHT],
 }
 
 impl Default for Board {
     fn default() -> Self {
         Self {
-            squares: [false; BOARD_WIDTH * BOARD_HEIGHT],
+            squares: [None; BOARD_WIDTH * BOARD_HEIGHT],
         }
+    }
+}
+
+impl Display for Board {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use std::fmt::Write;
+
+        for y in 0..BOARD_HEIGHT {
+            for x in 0..BOARD_WIDTH {
+                let raw_offset = y * BOARD_WIDTH + x;
+                let c = self.squares[raw_offset].unwrap_or('.');
+                f.write_char(c)?;
+            }
+            f.write_char('\n')?;
+        }
+        Ok(())
     }
 }
 
@@ -198,7 +214,7 @@ impl Default for Board {
 pub struct Collision;
 
 impl Board {
-    pub fn fill_square(&mut self, pixel: &Pixel, offset: &Pixel) -> Result<(), Collision> {
+    pub fn fill_square(&mut self, id: char, pixel: &Pixel, offset: &Pixel) -> Result<(), Collision> {
         let x = (pixel.x + offset.x) as usize;
         let y = (pixel.y + offset.y) as usize;
         if x >= BOARD_WIDTH {
@@ -217,17 +233,17 @@ impl Board {
         dbg!(raw_offset);
 
         let location = &mut self.squares[raw_offset];
-        if *location {
+        if location.is_some() {
             eprintln!("hit filled square");
             return Err(Collision);
         }
-        *location = true;
+        *location = Some(id);
         Ok(())
     }
 
     fn first_empty(&self) -> usize {
-        // count the number of true squares.
-        self.squares.iter().take_while(|s| **s).count()
+        // count the number of filled squares.
+        self.squares.iter().take_while(|s| s.is_some()).count()
     }
 
     fn offset_to_pixel(offset: usize) -> Pixel {
@@ -241,16 +257,18 @@ impl Board {
 
     pub fn try_place(&mut self, piece: &Piece) -> Result<(), Collision> {
         let board_offset = self.first_empty();
-        let piece_offset = piece.top_offset() as usize;
+        let mut offset = Board::offset_to_pixel(board_offset);
+        let piece_offset = piece.top_offset();
+        offset.x = offset.x.checked_sub(piece_offset).ok_or(Collision)?;
+
         dbg!(board_offset);
         dbg!(piece_offset);
-        let pixel_offset = Board::offset_to_pixel(board_offset + piece_offset);
 
         for pixel in &piece.pixels {
-            self.fill_square(pixel, &pixel_offset).map_err(|e| {
+            self.fill_square(piece.id, pixel, &offset).map_err(|e| {
                 eprintln!(
                     "failed to fill at {:?} with offset {:?}",
-                    pixel, pixel_offset
+                    pixel, offset
                 );
                 e
             })?;
@@ -259,11 +277,12 @@ impl Board {
     }
 }
 
-fn create_choices<T, const N: usize>(pixels: [T; N]) -> Choice<Piece>
+fn create_choices<T, const N: usize>(id: char, pixels: [T; N]) -> Choice<Piece>
 where
     T: Into<Pixel>,
 {
     let piece1 = Piece {
+        id,
         pixels: pixels.into_iter().map(|t| t.into()).collect(),
     }
     .canonical();
@@ -290,7 +309,7 @@ fn create_square_pieces() -> Vec<Choice<Piece>> {
 
     // 2x2 square
     let sq = [(0, 0), (0, 1), (1, 0), (1, 1)];
-    let ch = create_choices(sq);
+    let ch = create_choices('.', sq);
     pieces.push(ch.clone());
     pieces.push(ch.clone());
     pieces.push(ch.clone());
@@ -304,35 +323,35 @@ fn create_pieces() -> Vec<Choice<Piece>> {
 
     // 2x3 rectangle
     let p1 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)];
-    pieces.push(create_choices(p1));
+    pieces.push(create_choices('R', p1));
 
     // 2x3 rectangle with corner missing
     let p2 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)];
-    pieces.push(create_choices(p2));
+    pieces.push(create_choices('r', p2));
 
     // Square L
     let p3 = [(0, 0), (0, 1), (0, 2), (1, 0), (2, 0)];
-    pieces.push(create_choices(p3));
+    pieces.push(create_choices('L', p3));
 
     // Long L
     let p4 = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0)];
-    pieces.push(create_choices(p4));
+    pieces.push(create_choices('l', p4));
 
     // C shape
     let p5 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2)];
-    pieces.push(create_choices(p5));
+    pieces.push(create_choices('C', p5));
 
     // Long zigzag
     let p6 = [(0, 0), (1, 0), (1, 1), (2, 1), (3, 1)];
-    pieces.push(create_choices(p6));
+    pieces.push(create_choices('Z', p6));
 
     // Square zigzag
     let p7 = [(0, 0), (1, 0), (1, 1), (1, 2), (2, 2)];
-    pieces.push(create_choices(p7));
+    pieces.push(create_choices('z', p7));
 
     // Asymmetric T
     let p8 = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 1)];
-    pieces.push(create_choices(p8));
+    pieces.push(create_choices('T', p8));
 
     pieces
 }
@@ -494,19 +513,59 @@ fn main() {
     let pieces = create_pieces();
     //let pieces = create_square_pieces();
 
-    let perms = PermGen::new(&pieces);
+    let board = Board::default();
+    let tup = (board, PermGen::new(&pieces));
+    let mut stack = vec![tup];
 
-    'outer: for (ii, moves) in perms.into_iter().enumerate() {
-        let mut board = Board::default();
-        for (jj, piece) in (&moves).iter().enumerate() {
-            if board.try_place(piece).is_err() {
-                println!("iteration {} failed on move {}", ii, jj);
-                continue 'outer;
+    loop {
+        let (board, perm_gen) = match stack.last_mut() {
+            Some(p) => p,
+            None => {
+                println!("stack ran out");
+                break;
             }
-            // Placement succeeded, keep going
+        };
+
+        match perm_gen.gen() {
+            PermStep::Done => {
+                // No more pieces left in this permutation.
+                // That means we're on a hopeless path.
+                // Pop one board off the stack.
+                println!("failed path");
+                stack.pop();
+            }
+            PermStep::Perm(_p) => {
+                // We have returned a complete permutation.
+                // That means... we're done?
+                println!("DONE/WIN?");
+                stack.pop();
+                return;
+            }
+            PermStep::Child(c) => {
+                eprintln!("new child");
+                // A new child permutation was generated.
+                // Try to place the piece that's at the end
+                // of c.prefix.
+                // FIXME: this is too confusing.
+
+                let piece = c.prefix.last().unwrap();
+
+                let mut new_board = board.clone();
+                match new_board.try_place(piece) {
+                    Ok(_) => {
+                        eprintln!("successful placement: {}", piece.id);
+                        eprintln!("{}", new_board);
+                        stack.push((new_board, c));
+                    }
+                    Err(_) => {
+                        eprintln!("failed placement: {}", piece.id);
+                        // Don't push the new child onto the stack.
+                        // That will cause us to try other paths.
+                        // We also discard the failed board.
+                    }
+                }
+            }
         }
-        println!("success on iteration {}", ii);
-        break;
     }
 }
 
@@ -517,6 +576,7 @@ mod tests {
     #[test]
     fn test_piece_display() {
         let piece = Piece {
+            id: '.',
             pixels: vec![Pixel { x: 0, y: 0 }, Pixel { x: 1, y: 1 }],
         };
         let s = format!("{}", piece);
@@ -531,16 +591,16 @@ mod tests {
 
     #[test]
     fn test_piece_choices() {
-        let choices = create_choices([(1, 2)]);
+        let choices = create_choices('.', [(1, 2)]);
         assert_eq!(choices.choices.len(), 1);
 
-        let choices = create_choices([(1, 2), (2, 1)]);
+        let choices = create_choices('.', [(1, 2), (2, 1)]);
         assert_eq!(choices.choices.len(), 2);
 
-        let choices = create_choices([(1, 2), (2, 1), (2, 2)]);
+        let choices = create_choices('.', [(1, 2), (2, 1), (2, 2)]);
         assert_eq!(choices.choices.len(), 4);
 
-        let choices = create_choices([(1, 1), (2, 1), (3, 2)]);
+        let choices = create_choices('.', [(1, 1), (2, 1), (3, 2)]);
         assert_eq!(choices.choices.len(), 8);
     }
 
