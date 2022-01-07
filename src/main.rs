@@ -125,6 +125,34 @@ impl Display for Piece {
 }
 
 impl Piece {
+    /// Build a Piece from an array-of-strings representation.
+    fn from_str(id: char, s: &[&str]) -> Self {
+        let mut pixels = vec![];
+        for (y, row) in s.iter().enumerate() {
+            for (x, c) in row.chars().enumerate() {
+                if c != ' ' {
+                    let x: u8 = x.try_into().unwrap();
+                    let y: u8 = y.try_into().unwrap();
+                    pixels.push((x, y).into())
+                }
+            }
+        }
+        Piece { id, pixels }.canonical()
+    }
+
+    // Build a Piece from a set of coordinates.
+    #[allow(dead_code)]
+    fn from_coords<T, const N: usize>(id: char, coords: [T; N]) -> Piece
+    where
+        T: Into<Pixel>,
+    {
+        Piece {
+            id,
+            pixels: coords.into_iter().map(|t| t.into()).collect(),
+        }
+        .canonical()
+    }
+
     /// Convert to canonical form.
     ///
     /// The leftmost pixel must be at X=0.
@@ -280,16 +308,7 @@ impl Board {
     }
 }
 
-fn create_choices<T, const N: usize>(id: char, pixels: [T; N]) -> Choice<Piece>
-where
-    T: Into<Pixel>,
-{
-    let piece1 = Piece {
-        id,
-        pixels: pixels.into_iter().map(|t| t.into()).collect(),
-    }
-    .canonical();
-
+fn create_choices(piece1: Piece) -> Choice<Piece> {
     let piece2 = piece1.rotate();
     let piece3 = piece2.rotate();
     let piece4 = piece3.rotate();
@@ -308,57 +327,58 @@ where
     Choice { choices }
 }
 
-#[allow(dead_code)]
-fn create_square_pieces() -> Vec<Choice<Piece>> {
-    let mut pieces = vec![];
-
-    // 2x2 square
-    let sq = [(0, 0), (0, 1), (1, 0), (1, 1)];
-    let ch = create_choices('.', sq);
-    pieces.push(ch.clone());
-    pieces.push(ch.clone());
-    pieces.push(ch.clone());
-    pieces.push(ch);
-
-    pieces
-}
-
 fn create_pieces() -> Vec<Choice<Piece>> {
-    let mut pieces = vec![];
-
-    // 2x3 rectangle
-    let p1 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)];
-    pieces.push(create_choices('R', p1));
-
-    // 2x3 rectangle with corner missing
-    let p2 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)];
-    pieces.push(create_choices('r', p2));
-
-    // Square L
-    let p3 = [(0, 0), (0, 1), (0, 2), (1, 0), (2, 0)];
-    pieces.push(create_choices('L', p3));
-
-    // Long L
-    let p4 = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0)];
-    pieces.push(create_choices('l', p4));
-
-    // C shape
-    let p5 = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2)];
-    pieces.push(create_choices('C', p5));
-
-    // Long zigzag
-    let p6 = [(0, 0), (1, 0), (1, 1), (2, 1), (3, 1)];
-    pieces.push(create_choices('Z', p6));
-
-    // Square zigzag
-    let p7 = [(0, 0), (1, 0), (1, 1), (1, 2), (2, 2)];
-    pieces.push(create_choices('z', p7));
-
-    // Asymmetric T
-    let p8 = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 1)];
-    pieces.push(create_choices('T', p8));
+    #[rustfmt::skip]
+    let pieces = [
+        ('R', [ // 2x3 rectangle
+            "...",
+            "...",
+            "",
+        ]),
+        ('r', [ // 2x3 rectangle with corner missing
+            "...",
+            "..",
+            "",
+        ]),
+        ('L', [ // Square L
+        "...",
+            ".",
+            "."
+        ]),
+        ('l', [ // Long L
+            "....",
+            ".",
+            "",
+        ]),
+        ('C', [ // C shape
+            "...",
+            ". .",
+            "",
+        ]),
+        ('Z', [ // Long zigzag
+            "..",
+            " ...",
+            "",
+        ]),
+        ('z', [ // Square zigzag
+            "..",
+            " .",
+            " ..",
+        ]),
+        ('T', [ // Asymmetric T
+            "....",
+            " .",
+            "",
+        ]),
+    ];
 
     pieces
+        .iter()
+        .map(|(id, s)| {
+            let piece = Piece::from_str(*id, s);
+            create_choices(piece)
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -648,16 +668,16 @@ mod tests {
 
     #[test]
     fn test_piece_choices() {
-        let choices = create_choices('.', [(1, 2)]);
+        let choices = create_choices(Piece::from_coords('.', [(1, 2)]));
         assert_eq!(choices.choices.len(), 1);
 
-        let choices = create_choices('.', [(1, 2), (2, 1)]);
+        let choices = create_choices(Piece::from_coords('.', [(1, 2), (2, 1)]));
         assert_eq!(choices.choices.len(), 2);
 
-        let choices = create_choices('.', [(1, 2), (2, 1), (2, 2)]);
+        let choices = create_choices(Piece::from_coords('.', [(1, 2), (2, 1), (2, 2)]));
         assert_eq!(choices.choices.len(), 4);
 
-        let choices = create_choices('.', [(1, 1), (2, 1), (3, 2)]);
+        let choices = create_choices(Piece::from_coords('.', [(1, 1), (2, 1), (3, 2)]));
         assert_eq!(choices.choices.len(), 8);
     }
 
@@ -683,5 +703,21 @@ mod tests {
 
         // 48 total iterations, minus those examined above.
         assert_eq!(iter.count(), 45);
+    }
+
+    #[test]
+    fn string_to_piece() {
+        #[rustfmt::skip]
+        let s1 = [
+            "...",
+            ". ."
+        ];
+
+        let p1 = Piece::from_str('R', &s1);
+
+        let c1 = [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1)];
+        let p1a = Piece::from_coords('R', c1);
+
+        assert_eq!(p1, p1a);
     }
 }
