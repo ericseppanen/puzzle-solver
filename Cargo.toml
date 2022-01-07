@@ -8,3 +8,4 @@ edition = "2021"
 [dependencies]
 dumb_logger = "0.1.0"
 log = { version = "0.4.14", features = ["max_level_trace", "release_max_level_info"] }
+structopt = "0.3.25"

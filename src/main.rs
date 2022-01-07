@@ -1,9 +1,22 @@
 use core::fmt::Debug;
 use log::{debug, error, info, trace};
 use std::fmt::Display;
+use structopt::StructOpt;
 
-const FIND_ALL: bool = false;
-const ALLOW_FLIP: bool = true;
+#[derive(StructOpt)]
+struct Options {
+    /// Find all solutions, not just one.
+    #[structopt(long)]
+    pub find_all: bool,
+    #[structopt(long)]
+    pub top_only: bool,
+    #[structopt(long)]
+    pub bottom_only: bool,
+    /// Month as an integer (1-12).
+    pub month: usize,
+    /// Day as an integer (1-31).
+    pub day: Option<usize>,
+}
 
 /*
 
@@ -308,77 +321,94 @@ impl Board {
     }
 }
 
-fn create_choices(piece1: Piece) -> Choice<Piece> {
-    let piece2 = piece1.rotate();
-    let piece3 = piece2.rotate();
-    let piece4 = piece3.rotate();
-    let mut choices = vec![piece1, piece2, piece3, piece4.clone()];
-    if ALLOW_FLIP {
-        let piece5 = piece4.flip();
-        let piece6 = piece5.rotate();
-        let piece7 = piece6.rotate();
-        let piece8 = piece7.rotate();
-        choices.extend([piece5, piece6, piece7, piece8]);
-    }
+#[rustfmt::skip]
+const PIECES: [(char, [&str; 3]); 8] = [
+    ('R', [ // 2x3 rectangle
+        "...",
+        "...",
+        "",
+    ]),
+    ('r', [ // 2x3 rectangle with corner missing
+        "...",
+        "..",
+        "",
+    ]),
+    ('L', [ // Square L
+    "...",
+        ".",
+        "."
+    ]),
+    ('l', [ // Long L
+        "....",
+        ".",
+        "",
+    ]),
+    ('C', [ // C shape
+        "...",
+        ". .",
+        "",
+    ]),
+    ('Z', [ // Long zigzag
+        "..",
+        " ...",
+        "",
+    ]),
+    ('z', [ // Square zigzag
+        "..",
+        " .",
+        " ..",
+    ]),
+    ('T', [ // Asymmetric T
+        "....",
+        " .",
+        "",
+    ]),
+];
 
-    choices.sort();
-    choices.dedup();
-
-    Choice { choices }
+enum FlipMode {
+    Both,
+    Top,
+    Bottom,
 }
 
-fn create_pieces() -> Vec<Choice<Piece>> {
-    #[rustfmt::skip]
-    let pieces = [
-        ('R', [ // 2x3 rectangle
-            "...",
-            "...",
-            "",
-        ]),
-        ('r', [ // 2x3 rectangle with corner missing
-            "...",
-            "..",
-            "",
-        ]),
-        ('L', [ // Square L
-        "...",
-            ".",
-            "."
-        ]),
-        ('l', [ // Long L
-            "....",
-            ".",
-            "",
-        ]),
-        ('C', [ // C shape
-            "...",
-            ". .",
-            "",
-        ]),
-        ('Z', [ // Long zigzag
-            "..",
-            " ...",
-            "",
-        ]),
-        ('z', [ // Square zigzag
-            "..",
-            " .",
-            " ..",
-        ]),
-        ('T', [ // Asymmetric T
-            "....",
-            " .",
-            "",
-        ]),
-    ];
+impl FlipMode {
+    fn create_pieces(&self) -> Vec<Choice<Piece>> {
+        PIECES
+            .iter()
+            .map(|(id, s)| {
+                let piece = Piece::from_str(*id, s);
+                self.create_choices(piece)
+            })
+            .collect()
+    }
 
-    pieces
-        .iter()
-        .map(|(id, s)| {
-            let piece = Piece::from_str(*id, s);
-            create_choices(piece)
-        })
-        .collect()
+    fn create_choices(&self, piece: Piece) -> Choice<Piece> {
+        let mut choices = vec![];
+        let (upside, downside) = match self {
+            FlipMode::Both => (true, true),
+            FlipMode::Top => (true, false),
+            FlipMode::Bottom => (false, true),
+        };
+        if upside {
+            let piece1 = piece.clone();
+            let piece2 = piece1.rotate();
+            let piece3 = piece2.rotate();
+            let piece4 = piece3.rotate();
+            choices.extend([piece1, piece2, piece3, piece4]);
+        }
+        if downside {
+            let piece5 = piece.flip();
+            let piece6 = piece5.rotate();
+            let piece7 = piece6.rotate();
+            let piece8 = piece7.rotate();
+            choices.extend([piece5, piece6, piece7, piece8]);
+        }
+
+        choices.sort();
+        choices.dedup();
+
+        Choice { choices }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -568,7 +598,7 @@ fn board_for_date(month: usize, day: usize) -> Board {
     board
 }
 
-fn solve(board: Board, pieces: Vec<Choice<Piece>>) {
+fn solve(board: Board, pieces: Vec<Choice<Piece>>, find_all: bool) {
     let tup = (board, PermGen::new(&pieces));
     let mut stack = vec![tup];
 
@@ -579,9 +609,9 @@ fn solve(board: Board, pieces: Vec<Choice<Piece>>) {
             Some(p) => p,
             None => {
                 if solutions_count == 0 {
-                    error!("no solutions found!\n");
+                    error!("No solutions found!\n");
                 } else {
-                    info!("no more solutions (found {})", solutions_count);
+                    info!("Found {} solutions.", solutions_count);
                 }
                 break;
             }
@@ -601,7 +631,7 @@ fn solve(board: Board, pieces: Vec<Choice<Piece>>) {
                 debug!("SOLVED!\n");
                 solutions_count += 1;
                 info!("{}", board);
-                if FIND_ALL {
+                if find_all {
                     stack.pop();
                 } else {
                     return;
@@ -638,11 +668,22 @@ fn solve(board: Board, pieces: Vec<Choice<Piece>>) {
 fn main() {
     dumb_logger::init();
 
-    let pieces = create_pieces();
+    let options = Options::from_args();
+    let flip_mode = match (options.top_only, options.bottom_only) {
+        (false, false) => FlipMode::Both,
+        (true, false) => FlipMode::Top,
+        (false, true) => FlipMode::Bottom,
+        _ => panic!("can't use --top-only and --bottom-only together"),
+    };
+    let pieces = flip_mode.create_pieces();
 
-    for day in 1..=31 {
-        let board = board_for_date(1, day);
-        solve(board, pieces.clone());
+    let day_range = match options.day {
+        Some(d) => d..=d,
+        None => 1..=31,
+    };
+    for day in day_range {
+        let board = board_for_date(options.month, day);
+        solve(board, pieces.clone(), options.find_all);
     }
 }
 
@@ -668,16 +709,24 @@ mod tests {
 
     #[test]
     fn test_piece_choices() {
-        let choices = create_choices(Piece::from_coords('.', [(1, 2)]));
+        fn create<T, const N: usize>(coords: [T; N]) -> Choice<Piece>
+        where
+            T: Into<Pixel>,
+        {
+            let mode = FlipMode::Both;
+            mode.create_choices(Piece::from_coords('.', coords))
+        }
+
+        let choices = create([(1, 2)]);
         assert_eq!(choices.choices.len(), 1);
 
-        let choices = create_choices(Piece::from_coords('.', [(1, 2), (2, 1)]));
+        let choices = create([(1, 2), (2, 1)]);
         assert_eq!(choices.choices.len(), 2);
 
-        let choices = create_choices(Piece::from_coords('.', [(1, 2), (2, 1), (2, 2)]));
+        let choices = create([(1, 2), (2, 1), (2, 2)]);
         assert_eq!(choices.choices.len(), 4);
 
-        let choices = create_choices(Piece::from_coords('.', [(1, 1), (2, 1), (3, 2)]));
+        let choices = create([(1, 1), (2, 1), (3, 2)]);
         assert_eq!(choices.choices.len(), 8);
     }
 
