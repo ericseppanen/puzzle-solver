@@ -3,6 +3,7 @@ use log::{debug, error, info, trace};
 use std::fmt::Display;
 
 const FIND_ALL: bool = false;
+const ALLOW_FLIP: bool = true;
 
 /*
 
@@ -292,14 +293,15 @@ where
     let piece2 = piece1.rotate();
     let piece3 = piece2.rotate();
     let piece4 = piece3.rotate();
-    let piece5 = piece4.flip();
-    let piece6 = piece5.rotate();
-    let piece7 = piece6.rotate();
-    let piece8 = piece7.rotate();
+    let mut choices = vec![piece1, piece2, piece3, piece4.clone()];
+    if ALLOW_FLIP {
+        let piece5 = piece4.flip();
+        let piece6 = piece5.rotate();
+        let piece7 = piece6.rotate();
+        let piece8 = piece7.rotate();
+        choices.extend([piece5, piece6, piece7, piece8]);
+    }
 
-    let mut choices = vec![
-        piece1, piece2, piece3, piece4, piece5, piece6, piece7, piece8,
-    ];
     choices.sort();
     choices.dedup();
 
@@ -556,7 +558,11 @@ fn solve(board: Board, pieces: Vec<Choice<Piece>>) {
         let (board, perm_gen) = match stack.last_mut() {
             Some(p) => p,
             None => {
-                error!("no more solutions (found {})", solutions_count);
+                if solutions_count == 0 {
+                    error!("no solutions found!\n");
+                } else {
+                    info!("no more solutions (found {})", solutions_count);
+                }
                 break;
             }
         };
