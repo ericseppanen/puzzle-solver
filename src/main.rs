@@ -3,6 +3,50 @@ use log::{debug, error, info, trace};
 use std::fmt::Display;
 use structopt::StructOpt;
 
+#[rustfmt::skip]
+const PIECES: [(char, [&str; 3]); 8] = [
+    ('R', [ // 2x3 rectangle
+        "...",
+        "...",
+        "",
+    ]),
+    ('r', [ // 2x3 rectangle with corner missing
+        "..",
+        "...",
+        "",
+    ]),
+    ('L', [ // Square L
+    "...",
+        ".",
+        "."
+    ]),
+    ('l', [ // Long L
+        "....",
+        ".",
+        "",
+    ]),
+    ('C', [ // C shape
+        "...",
+        ". .",
+        "",
+    ]),
+    ('Z', [ // Long zigzag
+        "  ..",
+        "...",
+        "",
+    ]),
+    ('z', [ // Square zigzag
+        "..",
+        " .",
+        " ..",
+    ]),
+    ('T', [ // Asymmetric T
+        "....",
+        "  .",
+        "",
+    ]),
+];
+
 #[derive(StructOpt)]
 struct Options {
     /// Find all solutions, not just one.
@@ -320,50 +364,6 @@ impl Board {
         Ok(())
     }
 }
-
-#[rustfmt::skip]
-const PIECES: [(char, [&str; 3]); 8] = [
-    ('R', [ // 2x3 rectangle
-        "...",
-        "...",
-        "",
-    ]),
-    ('r', [ // 2x3 rectangle with corner missing
-        "...",
-        "..",
-        "",
-    ]),
-    ('L', [ // Square L
-    "...",
-        ".",
-        "."
-    ]),
-    ('l', [ // Long L
-        "....",
-        ".",
-        "",
-    ]),
-    ('C', [ // C shape
-        "...",
-        ". .",
-        "",
-    ]),
-    ('Z', [ // Long zigzag
-        "..",
-        " ...",
-        "",
-    ]),
-    ('z', [ // Square zigzag
-        "..",
-        " .",
-        " ..",
-    ]),
-    ('T', [ // Asymmetric T
-        "....",
-        " .",
-        "",
-    ]),
-];
 
 enum FlipMode {
     Both,
