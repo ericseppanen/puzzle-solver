@@ -2,6 +2,7 @@ extern crate alloc;
 
 use js_sys::JsString;
 //use log::{debug, info, Level};
+use puzzle_solver::{board_for_date, Solver, FlipMode};
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
 
@@ -16,9 +17,8 @@ struct Geometry {
 
 impl Geometry {
     fn from_board(board: &Board) -> Self {
-        // This number includes the outside border lines, which we don't draw.
-        let x_lines = 8;
-        let y_lines = 8;
+        let x_lines = 7;
+        let y_lines = 7;
 
         let width = f64::from(board.canvas_width);
         let x_step = width / f64::from(x_lines);
@@ -78,14 +78,14 @@ impl Board {
         ctx.stroke();
     }
 
-    fn draw_square(&self, x: u32, y: u32) {
+    fn draw_square(&self, x: u32, y: u32, color: &str) {
         let geo = Geometry::from_board(self);
         let ctx = self.get_context();
 
         let x = f64::from(x) * geo.x_step;
         let y = f64::from(y) * geo.x_step;
 
-        let color = JsString::from("blue");
+        let color = JsString::from(color);
         ctx.set_fill_style(&color);
         ctx.fill_rect(x, y, geo.x_step, geo.y_step);
     }
@@ -95,7 +95,29 @@ impl Board {
 pub fn draw(canvas: HtmlCanvasElement) {
     let board = Board::new(canvas);
     board.draw_grid();
-    board.draw_square(1, 2);
+
+    let pieces = FlipMode::Both.create_pieces();
+
+    let month = 1;
+    let day = 10;
+
+    let pboard = board_for_date(month, day);
+    let mut solver = Solver::new(pboard, pieces);
+    let solution = solver.solve().unwrap();
+    for (x, y, sq) in solution.iter_squares() {
+        match sq {
+            Some('*') => board.draw_square(x, y, "#f0f0f0"),
+            Some('r') => board.draw_square(x, y, "#DDBEA9"),
+            Some('R') => board.draw_square(x, y, "#FFD1AD"),
+            Some('l') => board.draw_square(x, y, "#B7B7A4"),
+            Some('L') => board.draw_square(x, y, "#A5A58D"),
+            Some('C') => board.draw_square(x, y, "#6B705C"),
+            Some('z') => board.draw_square(x, y, "#3F4238"),
+            Some('Z') => board.draw_square(x, y, "#34372F"),
+            Some('T') => board.draw_square(x, y, "#CB997E"),
+            _ => board.draw_square(x, y, "#747070"),
+        }
+    }
 }
 
 #[wasm_bindgen(start)]
