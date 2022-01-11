@@ -1,10 +1,9 @@
 use core::fmt::Debug;
-use log::{debug, error, info, trace};
+use log::{debug, info, trace};
 use std::fmt::Display;
-use structopt::StructOpt;
 
 #[rustfmt::skip]
-const PIECES: [(char, [&str; 3]); 8] = [
+pub const PIECES: [(char, [&str; 3]); 8] = [
     ('R', [ // 2x3 rectangle
         "...",
         "...",
@@ -46,21 +45,6 @@ const PIECES: [(char, [&str; 3]); 8] = [
         "",
     ]),
 ];
-
-#[derive(StructOpt)]
-struct Options {
-    /// Find all solutions, not just one.
-    #[structopt(long)]
-    pub find_all: bool,
-    #[structopt(long)]
-    pub top_only: bool,
-    #[structopt(long)]
-    pub bottom_only: bool,
-    /// Month as an integer (1-12).
-    pub month: usize,
-    /// Day as an integer (1-31).
-    pub day: Option<usize>,
-}
 
 /*
 
@@ -183,7 +167,7 @@ impl Display for Piece {
 
 impl Piece {
     /// Build a Piece from an array-of-strings representation.
-    fn from_str(id: char, s: &[&str]) -> Self {
+    pub fn from_str(id: char, s: &[&str]) -> Self {
         let mut pixels = vec![];
         for (y, row) in s.iter().enumerate() {
             for (x, c) in row.chars().enumerate() {
@@ -299,6 +283,16 @@ impl Display for Board {
     }
 }
 
+impl Board {
+    pub fn iter_squares(&self) -> impl Iterator<Item = (u32, u32, Option<char>)> + '_ {
+        self.squares.iter().enumerate().map(|(idx, c)| {
+            let x = (idx % 7) as u32;
+            let y = (idx / 7) as u32;
+            (x, y, *c)
+        })
+    }
+}
+
 #[derive(Debug)]
 pub struct Collision;
 
@@ -365,14 +359,14 @@ impl Board {
     }
 }
 
-enum FlipMode {
+pub enum FlipMode {
     Both,
     Top,
     Bottom,
 }
 
 impl FlipMode {
-    fn create_pieces(&self) -> Vec<Choice<Piece>> {
+    pub fn create_pieces(&self) -> Vec<Choice<Piece>> {
         PIECES
             .iter()
             .map(|(id, s)| {
@@ -382,7 +376,7 @@ impl FlipMode {
             .collect()
     }
 
-    fn create_choices(&self, piece: Piece) -> Choice<Piece> {
+    pub fn create_choices(&self, piece: Piece) -> Choice<Piece> {
         let mut choices = vec![];
         let (upside, downside) = match self {
             FlipMode::Both => (true, true),
@@ -457,7 +451,7 @@ impl<T> PermGen<T>
 where
     T: Debug + Clone,
 {
-    fn new(items: &[Choice<T>]) -> Self {
+    pub fn new(items: &[Choice<T>]) -> Self {
         Self {
             prefix: vec![],
             items: Vec::from(items),
@@ -564,7 +558,7 @@ where
     }
 }
 
-fn board_for_date(month: usize, day: usize) -> Board {
+pub fn board_for_date(month: usize, day: usize) -> Board {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
@@ -598,92 +592,75 @@ fn board_for_date(month: usize, day: usize) -> Board {
     board
 }
 
-fn solve(board: Board, pieces: Vec<Choice<Piece>>, find_all: bool) {
-    let tup = (board, PermGen::new(&pieces));
-    let mut stack = vec![tup];
+pub struct Solver {
+    stack: Vec<(Board, PermGen<Piece>)>,
+    solutions_count: usize,
+}
 
-    let mut solutions_count = 0usize;
+impl Solver {
+    pub fn new(board: Board, pieces: Vec<Choice<Piece>>) -> Self {
+        let tup = (board, PermGen::new(&pieces));
+        Solver {
+            stack: vec![tup],
+            solutions_count: 0,
+        }
+    }
 
-    loop {
-        let (board, perm_gen) = match stack.last_mut() {
-            Some(p) => p,
-            None => {
-                if solutions_count == 0 {
-                    error!("No solutions found!\n");
-                } else {
-                    info!("Found {} solutions.", solutions_count);
+    pub fn solutions_count(&self) -> usize {
+        self.solutions_count
+    }
+
+    pub fn solve(&mut self) -> Option<Board> {
+        loop {
+            let (board, perm_gen) = match self.stack.last_mut() {
+                Some(p) => p,
+                None => {
+                    return None;
                 }
-                break;
-            }
-        };
+            };
 
-        match perm_gen.gen() {
-            PermStep::Done => {
-                // No more pieces left in this permutation.
-                // That means we're on a hopeless path.
-                // Pop one board off the stack.
-                debug!("failed path");
-                stack.pop();
-            }
-            PermStep::Perm(_p) => {
-                // We have returned a complete permutation.
-                // That means... we're done?
-                debug!("SOLVED!\n");
-                solutions_count += 1;
-                info!("{}", board);
-                if find_all {
-                    stack.pop();
-                } else {
-                    return;
+            match perm_gen.gen() {
+                PermStep::Done => {
+                    // No more pieces left in this permutation.
+                    // That means we're on a hopeless path.
+                    // Pop one board off the stack.
+                    debug!("failed path");
+                    self.stack.pop();
                 }
-            }
-            PermStep::Child(c) => {
-                trace!("new child");
-                // A new child permutation was generated.
-                // Try to place the piece that's at the end
-                // of c.prefix.
-                // FIXME: this is too confusing.
+                PermStep::Perm(_p) => {
+                    // We have returned a complete permutation.
+                    // That means... we're done?
+                    debug!("SOLVED!\n");
+                    self.solutions_count += 1;
+                    let (solved_board, _) = self.stack.pop().unwrap();
+                    return Some(solved_board);
+                }
+                PermStep::Child(c) => {
+                    trace!("new child");
+                    // A new child permutation was generated.
+                    // Try to place the piece that's at the end
+                    // of c.prefix.
+                    // FIXME: this is too confusing.
 
-                let piece = c.prefix.last().unwrap();
+                    let piece = c.prefix.last().unwrap();
 
-                let mut new_board = board.clone();
-                match new_board.try_place(piece) {
-                    Ok(_) => {
-                        debug!("successful placement: {}", piece.id);
-                        debug!("{}", new_board);
-                        stack.push((new_board, c));
-                    }
-                    Err(_) => {
-                        debug!("failed placement: {}", piece.id);
-                        // Don't push the new child onto the stack.
-                        // That will cause us to try other paths.
-                        // We also discard the failed board.
+                    let mut new_board = board.clone();
+                    match new_board.try_place(piece) {
+                        Ok(_) => {
+                            debug!("successful placement: {}", piece.id);
+                            debug!("{}", new_board);
+                            self.stack.push((new_board, c));
+                        }
+                        Err(_) => {
+                            debug!("failed placement: {}", piece.id);
+                            // Don't push the new child onto the stack.
+                            // That will cause us to try other paths.
+                            // We also discard the failed board.
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-fn main() {
-    dumb_logger::init();
-
-    let options = Options::from_args();
-    let flip_mode = match (options.top_only, options.bottom_only) {
-        (false, false) => FlipMode::Both,
-        (true, false) => FlipMode::Top,
-        (false, true) => FlipMode::Bottom,
-        _ => panic!("can't use --top-only and --bottom-only together"),
-    };
-    let pieces = flip_mode.create_pieces();
-
-    let day_range = match options.day {
-        Some(d) => d..=d,
-        None => 1..=31,
-    };
-    for day in day_range {
-        let board = board_for_date(options.month, day);
-        solve(board, pieces.clone(), options.find_all);
     }
 }
 
