@@ -6,12 +6,43 @@
 </head>
 
 <body>
-  <canvas id="my_canvas" height="200" width="200"></canvas>
+  <div id="game">
+    <div id="topline"></div><br />
+    <canvas id="my_canvas" height="400" width="400"></canvas>
+  </div>
   <script type="module">
     import init, * as wasm from "./pkg/test_canvas.js";
+
+    function init_puzzle(month, day, canvas) {
+      let topline = document.getElementById('topline');
+
+      let state = wasm.State.new(month, day, canvas);
+      state.next_solution();
+
+      topline.textContent = `Solution for ${month}/${day}`;
+      topline.onclick = function () {
+        day += 1;
+        if (day > 31) {
+          day = 1;
+          month += 1;
+          if (month > 12) {
+            month = 1;
+          }
+        }
+        init_puzzle(month, day, canvas);
+      }
+
+      canvas.onclick = function () {
+        state.next_solution();
+      }
+    }
+
     init().then(result => {
       let canvas = document.getElementById('my_canvas');
-      wasm.draw(canvas);
+      const d = new Date();
+      let day = d.getDate();
+      let month = 1 + d.getMonth();
+      init_puzzle(month, day, canvas);
     });
   </script>
 </body>

@@ -2,7 +2,7 @@ extern crate alloc;
 
 use js_sys::JsString;
 //use log::{debug, info, Level};
-use puzzle_solver::{board_for_date, Solver, FlipMode};
+use puzzle_solver::{board_for_date, FlipMode, Solver};
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
 
@@ -92,30 +92,48 @@ impl Board {
 }
 
 #[wasm_bindgen]
-pub fn draw(canvas: HtmlCanvasElement) {
-    let board = Board::new(canvas);
-    board.draw_grid();
+pub struct State {
+    #[allow(dead_code)]
+    month: usize,
+    #[allow(dead_code)]
+    day: usize,
+    solver: Solver,
+    canvas: HtmlCanvasElement,
+}
 
-    let pieces = FlipMode::Both.create_pieces();
+#[wasm_bindgen]
+impl State {
+    pub fn new(month: usize, day: usize, canvas: HtmlCanvasElement) -> Self {
+        let pieces = FlipMode::Both.create_pieces();
+        let pboard = board_for_date(month, day);
+        let solver = Solver::new(pboard, pieces);
+        State {
+            month,
+            day,
+            solver,
+            canvas,
+        }
+    }
 
-    let month = 1;
-    let day = 10;
+    pub fn next_solution(&mut self) {
+        let board = Board::new(self.canvas.clone());
+        board.draw_grid();
 
-    let pboard = board_for_date(month, day);
-    let mut solver = Solver::new(pboard, pieces);
-    let solution = solver.solve().unwrap();
-    for (x, y, sq) in solution.iter_squares() {
-        match sq {
-            Some('*') => board.draw_square(x, y, "#f0f0f0"),
-            Some('r') => board.draw_square(x, y, "#DDBEA9"),
-            Some('R') => board.draw_square(x, y, "#FFD1AD"),
-            Some('l') => board.draw_square(x, y, "#B7B7A4"),
-            Some('L') => board.draw_square(x, y, "#A5A58D"),
-            Some('C') => board.draw_square(x, y, "#6B705C"),
-            Some('z') => board.draw_square(x, y, "#3F4238"),
-            Some('Z') => board.draw_square(x, y, "#34372F"),
-            Some('T') => board.draw_square(x, y, "#CB997E"),
-            _ => board.draw_square(x, y, "#747070"),
+        if let Some(solution) = self.solver.solve() {
+            for (x, y, sq) in solution.iter_squares() {
+                match sq {
+                    Some('*') => board.draw_square(x, y, "#f0f0f0"),
+                    Some('r') => board.draw_square(x, y, "#DDBEA9"),
+                    Some('R') => board.draw_square(x, y, "#FFD1AD"),
+                    Some('l') => board.draw_square(x, y, "#B7B7A4"),
+                    Some('L') => board.draw_square(x, y, "#A5A58D"),
+                    Some('C') => board.draw_square(x, y, "#6B705C"),
+                    Some('z') => board.draw_square(x, y, "#3F4238"),
+                    Some('Z') => board.draw_square(x, y, "#34372F"),
+                    Some('T') => board.draw_square(x, y, "#CB997E"),
+                    _ => board.draw_square(x, y, "#747070"),
+                }
+            }
         }
     }
 }
