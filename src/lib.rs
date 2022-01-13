@@ -1,6 +1,12 @@
-use core::fmt::Debug;
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
+
+use alloc::vec;
+use alloc::vec::Vec;
+use core::cmp::Ordering;
+use core::fmt::{Debug, Display};
 use log::{debug, info, trace};
-use std::fmt::Display;
 
 #[rustfmt::skip]
 pub const PIECES: [(char, [&str; 3]); 8] = [
@@ -102,13 +108,13 @@ pub struct Pixel {
 
 /// Implement ordering by row then column (y then x)
 impl PartialOrd for Pixel {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
 impl Ord for Pixel {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+    fn cmp(&self, other: &Self) -> Ordering {
         let tup = (self.y, self.x);
         let other = (other.y, other.x);
         tup.cmp(&other)
@@ -137,8 +143,8 @@ pub struct Piece {
 }
 
 impl Display for Piece {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use std::fmt::Write;
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use core::fmt::Write;
 
         let mut row = 0;
         let mut col = 0;
@@ -268,8 +274,8 @@ impl Default for Board {
 }
 
 impl Display for Board {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use std::fmt::Write;
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use core::fmt::Write;
 
         for y in 0..BOARD_HEIGHT {
             for x in 0..BOARD_WIDTH {
@@ -414,8 +420,8 @@ impl<T> Display for Choice<T>
 where
     T: Display,
 {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        use std::fmt::Write;
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use core::fmt::Write;
 
         let mut newline = false;
         for p in &self.choices {
