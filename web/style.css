@@ -1,0 +1,17 @@
+body {
+    font-family: sans-serif;
+}
+
+canvas {
+    border-width: 2px;
+    border-style: solid;
+}
+
+#game {
+    /* Center child horizontally*/
+    margin: auto;
+    width: 100%;
+    /* border: 3px solid green; */
+    padding: 10px;
+    text-align: center;
+}

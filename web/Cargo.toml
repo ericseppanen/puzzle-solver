@@ -1,0 +1,28 @@
+[package]
+name = "test_canvas"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz", "--enable-mutable-globals"]
+
+[dependencies]
+wasm-bindgen = "0.2.78"
+console_error_panic_hook = "0.1.7"
+js-sys = "0.3.55"
+console_log = "0.2.0"
+log = "0.4.14"
+puzzle_solver = { path = "../../puzzle_solver" }
+wee_alloc = "0.4.5"
+
+[dependencies.web-sys]
+version = "0.3.55"
+features = [
+  "HtmlCanvasElement",
+  "CanvasRenderingContext2d",
+  "Window",
+  "Document",
+]
