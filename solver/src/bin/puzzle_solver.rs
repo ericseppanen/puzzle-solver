@@ -1,5 +1,5 @@
 use log::{error, info};
-use puzzle_solver::{board_for_date, FlipMode, Solver};
+use solver::{board_for_date, FlipMode, Solver};
 use structopt::StructOpt;
 
 #[derive(StructOpt)]

@@ -15,7 +15,7 @@ console_error_panic_hook = "0.1.7"
 js-sys = "0.3.55"
 console_log = "0.2.0"
 log = "0.4.14"
-puzzle_solver = { path = "../../puzzle_solver" }
+solver = { path = "../solver" }
 wee_alloc = "0.4.5"
 
 [dependencies.web-sys]

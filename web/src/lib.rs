@@ -9,7 +9,7 @@ static ALLOC: wee_alloc::WeeAlloc = wee_alloc::WeeAlloc::INIT;
 
 use js_sys::JsString;
 //use log::{debug, info, Level};
-use puzzle_solver::{board_for_date, FlipMode, Solver};
+use solver::{board_for_date, FlipMode, Solver};
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
 
