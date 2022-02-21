@@ -1,7 +1,10 @@
 [package]
-name = "test_canvas"
+name = "solver_web"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "Puzzle Solver"
+authors = ["Eric Seppanen <eds@reric.net>"]
 
 [lib]
 crate-type = ["cdylib"]
