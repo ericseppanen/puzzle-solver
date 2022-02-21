@@ -2,8 +2,8 @@
 name = "solver"
 version = "0.1.0"
 edition = "2021"
+description = "Puzzle Solver"
+authors = ["Eric Seppanen <eds@reric.net>"]
 
 [dependencies]
-dumb_logger = "0.1.0"
-log = { version = "0.4.14", features = ["max_level_trace", "release_max_level_info"] }
-structopt = "0.3.25"
+log = "0.4.14"
