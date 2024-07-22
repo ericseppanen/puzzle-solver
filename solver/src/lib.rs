@@ -583,9 +583,11 @@ pub fn board_for_date(month: usize, day: usize) -> Board {
     board.fill_square('░', 5, 6).unwrap();
     board.fill_square('░', 6, 6).unwrap();
 
-    // Months start at offset 0.
-    let month_pixel = Board::offset_to_pixel(month);
-    let (mx, my) = (month_pixel.x.into(), month_pixel.y.into());
+    // Months occupy the first two rows.
+    // Dirty hack: don't use offset_to_pixel because it doesn't
+    // account for the board obstruction in the upper right.
+    let my = month / 6;
+    let mx = month % 6;
     board.fill_square('*', mx, my).unwrap();
 
     // Days start at x=0, y=2.
