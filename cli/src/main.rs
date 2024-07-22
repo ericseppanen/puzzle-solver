@@ -18,7 +18,7 @@ struct Options {
 }
 
 fn main() {
-    dumb_logger::init();
+    dumb_logger::init_with_level(log::Level::Info);
 
     let options = Options::from_args();
     let flip_mode = match (options.top_only, options.bottom_only) {
