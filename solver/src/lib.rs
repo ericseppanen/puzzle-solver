@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
-use core::fmt::{Debug, Display};
+use core::fmt::{Debug, Display, Write as _};
 use log::{debug, info, trace};
 
 #[rustfmt::skip]
@@ -187,6 +187,11 @@ impl Piece {
         Piece { id, pixels }.canonical()
     }
 
+    fn kind(&self) -> PieceKind {
+        let id_byte = u8::try_from(self.id).expect("piece id doesn't fit in u8");
+        PieceKind(id_byte)
+    }
+
     // Build a Piece from a set of coordinates.
     #[allow(dead_code)]
     fn from_coords<T, const N: usize>(id: char, coords: [T; N]) -> Piece
@@ -260,15 +265,60 @@ impl Piece {
 const BOARD_WIDTH: usize = 7;
 const BOARD_HEIGHT: usize = 7;
 
+/// The contents of a square on the board.
+#[derive(Debug, Clone, Copy)]
+pub enum Square {
+    Empty,
+    Border,
+    /// The month and day we must leave empty.
+    Date,
+    Full(PieceKind),
+}
+
+impl Display for Square {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let c = match self {
+            Square::Empty => ' ',
+            Square::Border => '░',
+            Square::Date => '*',
+            Square::Full(kind) => kind.into(),
+        };
+        f.write_char(c)
+    }
+}
+
+impl Square {
+    fn is_empty(&self) -> bool {
+        matches!(self, Square::Empty)
+    }
+
+    fn is_occupied(&self) -> bool {
+        !self.is_empty()
+    }
+}
+
+/// A square that's part of a particular piece.
+///
+/// This is used to format the piece display.
+
+#[derive(Debug, Clone, Copy)]
+pub struct PieceKind(pub u8);
+
+impl From<&PieceKind> for char {
+    fn from(kind: &PieceKind) -> Self {
+        kind.0.into()
+    }
+}
+
 #[derive(Clone)]
 pub struct Board {
-    pub squares: [Option<char>; BOARD_WIDTH * BOARD_HEIGHT],
+    pub squares: [Square; BOARD_WIDTH * BOARD_HEIGHT],
 }
 
 impl Default for Board {
     fn default() -> Self {
         Self {
-            squares: [None; BOARD_WIDTH * BOARD_HEIGHT],
+            squares: [Square::Empty; BOARD_WIDTH * BOARD_HEIGHT],
         }
     }
 }
@@ -280,8 +330,8 @@ impl Display for Board {
         for y in 0..BOARD_HEIGHT {
             for x in 0..BOARD_WIDTH {
                 let raw_offset = y * BOARD_WIDTH + x;
-                let c = self.squares[raw_offset].unwrap_or('.');
-                f.write_char(c)?;
+                let c = self.squares[raw_offset];
+                Display::fmt(&c, f)?;
             }
             f.write_char('\n')?;
         }
@@ -290,7 +340,7 @@ impl Display for Board {
 }
 
 impl Board {
-    pub fn iter_squares(&self) -> impl Iterator<Item = (u32, u32, Option<char>)> + '_ {
+    pub fn iter_squares(&self) -> impl Iterator<Item = (u32, u32, Square)> + '_ {
         self.squares.iter().enumerate().map(|(idx, c)| {
             let x = (idx % 7) as u32;
             let y = (idx / 7) as u32;
@@ -303,7 +353,19 @@ impl Board {
 pub struct Collision;
 
 impl Board {
-    pub fn fill_square(&mut self, id: char, x: usize, y: usize) -> Result<(), Collision> {
+    pub fn fill_square(&mut self, kind: PieceKind, x: usize, y: usize) -> Result<(), Collision> {
+        self.set_square(Square::Full(kind), x, y)
+    }
+
+    fn set_border(&mut self, x: usize, y: usize) -> Result<(), Collision> {
+        self.set_square(Square::Border, x, y)
+    }
+
+    fn set_date(&mut self, x: usize, y: usize) -> Result<(), Collision> {
+        self.set_square(Square::Date, x, y)
+    }
+
+    fn set_square(&mut self, square: Square, x: usize, y: usize) -> Result<(), Collision> {
         if x >= BOARD_WIDTH {
             debug!("off x edge");
             return Err(Collision);
@@ -318,17 +380,18 @@ impl Board {
         trace!("fill_square({},{}) -> {}", x, y, raw_offset);
 
         let location = &mut self.squares[raw_offset];
-        if location.is_some() {
+        if location.is_occupied() {
             debug!("hit filled square at offset {}", raw_offset);
             return Err(Collision);
         }
-        *location = Some(id);
+
+        *location = square;
         Ok(())
     }
 
     fn first_empty(&self) -> usize {
         // count the number of filled squares.
-        self.squares.iter().take_while(|s| s.is_some()).count()
+        self.squares.iter().take_while(|s| s.is_occupied()).count()
     }
 
     fn offset_to_pixel(offset: usize) -> Pixel {
@@ -353,7 +416,7 @@ impl Board {
             let x = (x + pixel.x) as usize;
             let y = (y + pixel.y) as usize;
 
-            self.fill_square(piece.id, x, y).map_err(|e| {
+            self.fill_square(piece.kind(), x, y).map_err(|e| {
                 debug!(
                     "failed to fill at {:?} with offset {:?}: ({}, {})",
                     pixel, offset, x, y
@@ -576,26 +639,26 @@ pub fn board_for_date(month: usize, day: usize) -> Board {
     let mut board = Board::default();
 
     // Weird board boundary.
-    board.fill_square('░', 6, 0).unwrap();
-    board.fill_square('░', 6, 1).unwrap();
-    board.fill_square('░', 3, 6).unwrap();
-    board.fill_square('░', 4, 6).unwrap();
-    board.fill_square('░', 5, 6).unwrap();
-    board.fill_square('░', 6, 6).unwrap();
+    board.set_border(6, 0).unwrap();
+    board.set_border(6, 1).unwrap();
+    board.set_border(3, 6).unwrap();
+    board.set_border(4, 6).unwrap();
+    board.set_border(5, 6).unwrap();
+    board.set_border(6, 6).unwrap();
 
     // Months occupy the first two rows.
     // Dirty hack: don't use offset_to_pixel because it doesn't
     // account for the board obstruction in the upper right.
     let my = month / 6;
     let mx = month % 6;
-    board.fill_square('*', mx, my).unwrap();
+    board.set_date(mx, my).unwrap();
 
     // Days start at x=0, y=2.
     let day1_offset = BOARD_WIDTH * 2;
     let day_offset = day1_offset + day;
     let day_pixel = Board::offset_to_pixel(day_offset);
     let (dx, dy) = (day_pixel.x.into(), day_pixel.y.into());
-    board.fill_square('*', dx, dy).unwrap();
+    board.set_date(dx, dy).unwrap();
 
     board
 }

@@ -9,7 +9,7 @@ static ALLOC: wee_alloc::WeeAlloc = wee_alloc::WeeAlloc::INIT;
 
 use js_sys::JsString;
 //use log::{debug, info, Level};
-use solver::{board_for_date, FlipMode, Solver};
+use solver::{board_for_date, FlipMode, PieceKind, Solver, Square};
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
 
@@ -128,20 +128,24 @@ impl State {
 
         if let Some(solution) = self.solver.solve() {
             for (x, y, sq) in solution.iter_squares() {
-                match sq {
-                    Some('*') => board.draw_square(x, y, "#f0f0f0"),
-                    Some('r') => board.draw_square(x, y, "#DDBEA9"),
-                    Some('R') => board.draw_square(x, y, "#FFD1AD"),
-                    Some('l') => board.draw_square(x, y, "#B7B7A4"),
-                    Some('L') => board.draw_square(x, y, "#A5A58D"),
-                    Some('C') => board.draw_square(x, y, "#6B705C"),
-                    Some('z') => board.draw_square(x, y, "#3F4238"),
-                    Some('Z') => board.draw_square(x, y, "#34372F"),
-                    Some('T') => board.draw_square(x, y, "#CB997E"),
-                    _ => board.draw_square(x, y, "#747070"),
-                }
+                board.draw_square(x, y, square_color(sq));
             }
         }
+    }
+}
+
+fn square_color(sq: Square) -> &'static str {
+    match sq {
+        Square::Date => "#f0f0f0",
+        Square::Full(PieceKind(b'r')) => "#DDBEA9",
+        Square::Full(PieceKind(b'R')) => "#FFD1AD",
+        Square::Full(PieceKind(b'l')) => "#B7B7A4",
+        Square::Full(PieceKind(b'L')) => "#A5A58D",
+        Square::Full(PieceKind(b'C')) => "#6B705C",
+        Square::Full(PieceKind(b'z')) => "#3F4238",
+        Square::Full(PieceKind(b'Z')) => "#34372F",
+        Square::Full(PieceKind(b'T')) => "#CB997E",
+        _ => "#747070",
     }
 }
 
