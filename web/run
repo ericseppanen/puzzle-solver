@@ -3,5 +3,10 @@
 set -e
 set -x
 
+
+rm -rf run_tmp
+mkdir run_tmp
 wasm-pack build --target web
+cp index.html style.css pkg/solver_web.js pkg/solver_web_bg.wasm run_tmp
+cd run_tmp
 python3 -m http.server
