@@ -140,13 +140,3 @@ fn square_color(sq: Square) -> &'static str {
         _ => "#747070",
     }
 }
-
-#[wasm_bindgen(start)]
-pub fn start() {
-    // let document = web_sys::window().unwrap().document().unwrap();
-    // let canvas = document.get_element_by_id("canvas").unwrap();
-    // let canvas: HtmlCanvasElement = canvas
-    //     .dyn_into::<HtmlCanvasElement>()
-    //     .map_err(|_| ())
-    //     .unwrap();
-}
