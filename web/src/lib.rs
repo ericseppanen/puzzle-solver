@@ -8,7 +8,6 @@ extern crate wee_alloc;
 static ALLOC: wee_alloc::WeeAlloc = wee_alloc::WeeAlloc::INIT;
 
 use js_sys::JsString;
-//use log::{debug, info, Level};
 use solver::{board_for_date, FlipMode, PieceKind, Solver, Square};
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
