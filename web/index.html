@@ -1,50 +1,79 @@
 <html>
+    <head>
+        <meta content="text/html;charset=utf-8" http-equiv="Content-Type" />
+        <link rel="stylesheet" href="style.css" />
+    </head>
 
-<head>
-  <meta content="text/html;charset=utf-8" http-equiv="Content-Type" />
-  <link rel="stylesheet" href="style.css">
-</head>
+    <body>
+        <div id="heading">
+            <h1>Calendar Puzzle Solver</h1>
+            <p>
+                <small>
+                    <a href="https://github.com/ericseppanen/puzzle-solver"
+                        >(source code)</a
+                    >
+                </small>
+            </p>
+        </div>
+        <div id="game">
+            <div id="topline">
+                Solution for
+                <select id="pick_month" name="month">
+                    <option value="1">Jan</option>
+                    <option value="2">Feb</option>
+                    <option value="3">Mar</option>
+                    <option value="4">Apr</option>
+                    <option value="5">May</option>
+                    <option value="6">Jun</option>
+                    <option value="7">Jul</option>
+                    <option value="8">Aug</option>
+                    <option value="9">Sep</option>
+                    <option value="10">Oct</option>
+                    <option value="11">Nov</option>
+                    <option value="12">Dec</option>
+                </select>
+                <input id="pick_day" type="number" min="1" max="31" />
+            </div>
+            <br />
+            <canvas id="my_canvas" height="400" width="400"></canvas>
+        </div>
+        <script type="module">
+            import init, * as wasm from "./solver_web.js";
 
-<body>
-  <div id="game">
-    <div id="topline"></div><br />
-    <canvas id="my_canvas" height="400" width="400"></canvas>
-  </div>
-  <script type="module">
-    import init, * as wasm from "./solver_web.js";
+            function init_puzzle(month, day, canvas) {
+                console.log(`init_puzzle for month ${month} day ${day}`);
+                let pick_month = document.getElementById("pick_month");
+                let pick_day = document.getElementById("pick_day");
 
-    function init_puzzle(month, day, canvas) {
-      let topline = document.getElementById('topline');
+                let state = wasm.State.new(month, day, canvas);
+                state.next_solution();
 
-      let state = wasm.State.new(month, day, canvas);
-      state.next_solution();
+                pick_month.onchange = function (event) {
+                    event.preventDefault();
+                    let month = parseInt(pick_month.value);
+                    let day = pick_day.value;
+                    init_puzzle(month, day, canvas);
+                };
 
-      topline.textContent = `Solution for ${month}/${day}`;
-      topline.onclick = function () {
-        day += 1;
-        if (day > 31) {
-          day = 1;
-          month += 1;
-          if (month > 12) {
-            month = 1;
-          }
-        }
-        init_puzzle(month, day, canvas);
-      }
+                pick_day.onchange = pick_month.onchange;
 
-      canvas.onclick = function () {
-        state.next_solution();
-      }
-    }
+                canvas.onclick = function (event) {
+                    event.preventDefault();
+                    state.next_solution();
+                };
+            }
 
-    init().then(result => {
-      let canvas = document.getElementById('my_canvas');
-      const d = new Date();
-      let day = d.getDate();
-      let month = 1 + d.getMonth();
-      init_puzzle(month, day, canvas);
-    });
-  </script>
-</body>
+            init().then((result) => {
+                let canvas = document.getElementById("my_canvas");
+                const d = new Date();
+                let day = d.getDate();
+                let month = 1 + d.getMonth();
 
+                document.getElementById("pick_month").value = month;
+                document.getElementById("pick_day").value = day;
+
+                init_puzzle(month, day, canvas);
+            });
+        </script>
+    </body>
 </html>

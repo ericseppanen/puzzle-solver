@@ -7,6 +7,10 @@ canvas {
     border-style: solid;
 }
 
+#heading {
+    text-align: center;
+}
+
 #game {
     /* Center child horizontally*/
     margin: auto;
