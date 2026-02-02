@@ -7,8 +7,10 @@ struct Options {
     /// Find all solutions, not just one.
     #[arg(long)]
     pub find_all: bool,
+    /// Only use the tiles top-side up.
     #[arg(long)]
     pub top_only: bool,
+    /// Only use the tiles bottom-side up.
     #[arg(long)]
     pub bottom_only: bool,
     /// Month as an integer (1-12).
