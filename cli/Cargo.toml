@@ -6,7 +6,7 @@ description = "Puzzle Solver"
 authors = ["Eric Seppanen <eds@reric.net>"]
 
 [dependencies]
-log = { version = "0.4.14", features = ["max_level_trace", "release_max_level_info"] }
+clap = { version = "4.5.56", default-features = false, features = ["derive", "help", "std", "usage"] }
 dumb_logger = "0.1.0"
-structopt = "0.3.25"
+log = { version = "0.4.14", features = ["max_level_trace", "release_max_level_info"] }
 solver = { path = "../solver" }

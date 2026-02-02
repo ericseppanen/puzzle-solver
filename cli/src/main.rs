@@ -1,15 +1,15 @@
+use clap::Parser;
 use log::{error, info};
 use solver::{board_for_date, FlipMode, Solver};
-use structopt::StructOpt;
 
-#[derive(StructOpt)]
+#[derive(Parser)]
 struct Options {
     /// Find all solutions, not just one.
-    #[structopt(long)]
+    #[arg(long)]
     pub find_all: bool,
-    #[structopt(long)]
+    #[arg(long)]
     pub top_only: bool,
-    #[structopt(long)]
+    #[arg(long)]
     pub bottom_only: bool,
     /// Month as an integer (1-12).
     pub month: usize,
@@ -20,7 +20,7 @@ struct Options {
 fn main() {
     dumb_logger::init_with_level(log::Level::Info);
 
-    let options = Options::from_args();
+    let options = Options::parse();
     let flip_mode = match (options.top_only, options.bottom_only) {
         (false, false) => FlipMode::Both,
         (true, false) => FlipMode::Top,
