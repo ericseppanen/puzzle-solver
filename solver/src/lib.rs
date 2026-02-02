@@ -416,12 +416,11 @@ impl Board {
             let x = (x + pixel.x) as usize;
             let y = (y + pixel.y) as usize;
 
-            self.fill_square(piece.kind(), x, y).map_err(|e| {
+            self.fill_square(piece.kind(), x, y).inspect_err(|_| {
                 debug!(
                     "failed to fill at {:?} with offset {:?}: ({}, {})",
                     pixel, offset, x, y
                 );
-                e
             })?;
         }
         Ok(())
