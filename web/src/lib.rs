@@ -2,7 +2,6 @@
 
 extern crate alloc;
 
-use js_sys::JsString;
 use solver::{board_for_date, FlipMode, PieceKind, Solver, Square};
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
@@ -86,8 +85,7 @@ impl Board {
         let x = f64::from(x) * geo.x_step;
         let y = f64::from(y) * geo.x_step;
 
-        let color = JsString::from(color);
-        ctx.set_fill_style(&color);
+        ctx.set_fill_style_str(color);
         ctx.fill_rect(x, y, geo.x_step, geo.y_step);
     }
 }
