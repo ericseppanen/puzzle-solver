@@ -368,8 +368,8 @@ impl Board {
     pub fn iter_squares(&self) -> impl Iterator<Item = (u32, u32, Square)> + '_ {
         // range.zip is equivalent to Iterator::enumerate but with a different integer type
         (0u32..).zip(self.squares.iter()).map(|(idx, c)| {
-            let x = (idx % 7) as u32;
-            let y = (idx / 7) as u32;
+            let x = idx % 7;
+            let y = idx / 7;
             (x, y, *c)
         })
     }
@@ -695,8 +695,8 @@ where
 /// Note that this allows invalid dates such as February 31, as they are
 /// possible on the board.
 pub fn board_for_date(month: usize, day: usize) -> Board {
-    assert!(month >= 1 && month <= 12);
-    assert!(day >= 1 && day <= 31);
+    assert!((1..=12).contains(&month));
+    assert!((1..=31).contains(&day));
 
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
