@@ -58,6 +58,7 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 use core::fmt::{Debug, Display, Write as _};
 use log::{debug, info, trace};
+use tinyvec::ArrayVec;
 
 #[rustfmt::skip]
 const PIECES: [(char, [&str; 3]); 8] = [
@@ -105,7 +106,7 @@ const PIECES: [(char, [&str; 3]); 8] = [
 
 /// A 2d coordinate.
 #[allow(missing_docs)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Pixel {
     pub x: u8,
     pub y: u8,
@@ -144,7 +145,17 @@ pub struct Piece {
     /// A character identifying the piece.
     pub id: char,
     /// Coordinates of its pixels.
-    pub pixels: Vec<Pixel>,
+    pub pixels: ArrayVec<[Pixel; 8]>,
+}
+
+// Required to be able to create an `ArrayVec<Piece>`
+impl Default for Piece {
+    fn default() -> Self {
+        Self {
+            id: ' ', // equivalent to Square::Empty
+            pixels: Default::default(),
+        }
+    }
 }
 
 impl Display for Piece {
@@ -179,7 +190,7 @@ impl Display for Piece {
 impl Piece {
     /// Build a Piece from an array-of-strings representation.
     pub fn from_str(id: char, s: &[&str]) -> Self {
-        let mut pixels = vec![];
+        let mut pixels = ArrayVec::new();
         for (y, row) in s.iter().enumerate() {
             for (x, c) in row.chars().enumerate() {
                 if c != ' ' {
@@ -465,7 +476,7 @@ impl FlipMode {
     }
 
     fn create_choices(&self, piece: Piece) -> Choice<Piece> {
-        let mut choices = vec![];
+        let mut choices = ArrayVec::new();
         let (upside, downside) = match self {
             FlipMode::Both => (true, true),
             FlipMode::Top => (true, false),
@@ -486,22 +497,22 @@ impl FlipMode {
             choices.extend([piece5, piece6, piece7, piece8]);
         }
 
-        choices.sort();
-        choices.dedup();
-
-        Choice { choices }
+        Choice::new(choices)
     }
 }
 
 /// All the allowed orientations for a piece.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Choice<T> {
-    choices: Vec<T>,
+pub struct Choice<T>
+where
+    T: Default,
+{
+    choices: ArrayVec<[T; 8]>,
 }
 
 impl<T> Display for Choice<T>
 where
-    T: Display,
+    T: Default + Display,
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         use core::fmt::Write;
@@ -519,8 +530,34 @@ where
     }
 }
 
+impl<T> Choice<T>
+where
+    T: Default + Clone + PartialEq + Ord,
+{
+    fn new(mut choices: ArrayVec<[T; 8]>) -> Self {
+        choices.sort();
+
+        // Deduplicate the list of choices. The standard library gives us a dedup() method,
+        // but ArrayVec doesn't have one.
+        let mut previous: Option<T> = None;
+        choices.retain(|element| {
+            if Some(element) == previous.as_ref() {
+                false
+            } else {
+                previous = Some(element.clone());
+                true
+            }
+        });
+
+        Self { choices }
+    }
+}
+
 #[derive(Debug, Clone)]
-struct PermGen<T> {
+struct PermGen<T>
+where
+    T: Default,
+{
     // Stores a bunch of choices, and provides an iterator
     // that can generate all permutations.
     pub items: Vec<Choice<T>>,
@@ -530,7 +567,10 @@ struct PermGen<T> {
 }
 
 #[derive(Debug)]
-enum PermStep<T> {
+enum PermStep<T>
+where
+    T: Default,
+{
     Done,
     Perm(Vec<T>),
     Child(PermGen<T>),
@@ -538,7 +578,7 @@ enum PermStep<T> {
 
 impl<T> PermGen<T>
 where
-    T: Debug + Clone,
+    T: Debug + Default + Clone,
 {
     fn new(items: &[Choice<T>]) -> Self {
         Self {
@@ -605,7 +645,7 @@ where
 
 impl<T> IntoIterator for PermGen<T>
 where
-    T: Debug + Clone,
+    T: Debug + Clone + Default,
 {
     type Item = Vec<T>;
 
@@ -616,13 +656,16 @@ where
     }
 }
 
-struct PermIter<T> {
+struct PermIter<T>
+where
+    T: Default,
+{
     stack: Vec<PermGen<T>>,
 }
 
 impl<T> Iterator for PermIter<T>
 where
-    T: Debug + Clone,
+    T: Debug + Clone + Default,
 {
     type Item = Vec<T>;
 
@@ -763,13 +806,15 @@ impl Solver {
 
 #[cfg(test)]
 mod tests {
+    use tinyvec::array_vec;
+
     use super::*;
 
     #[test]
     fn test_piece_display() {
         let piece = Piece {
             id: '.',
-            pixels: vec![Pixel { x: 0, y: 0 }, Pixel { x: 1, y: 1 }],
+            pixels: array_vec![Pixel { x: 0, y: 0 }, Pixel { x: 1, y: 1 }],
         };
         let s = format!("{}", piece);
         assert_eq!(s, ".\n .\n");
@@ -808,13 +853,13 @@ mod tests {
     fn perm_test() {
         let perms = PermGen::new(&[
             Choice {
-                choices: vec!['a', 'A'],
+                choices: array_vec!['a', 'A'],
             },
             Choice {
-                choices: vec!['b', 'B'],
+                choices: array_vec!['b', 'B'],
             },
             Choice {
-                choices: vec!['c', 'C'],
+                choices: array_vec!['c', 'C'],
             },
         ]);
 
