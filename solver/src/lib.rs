@@ -1,4 +1,55 @@
+//! A library for solving calendar puzzles.
+//!
+//! Each piece is fit into place by its top-row pixel that is furthest left.
+//!
+//! For example, a 2x3 rectangle has only two possible orientations:
+//! ```plaintext
+//! *..    *.
+//! ... -> ..
+//!        ..
+//! ```
+//!
+//! A 2x3 L-shaped piece would have eight possible orientations (assuming we
+//! allow either the top or bottom of the piece).
+//! ```plaintext
+//! *   *   *   * *. *. *.. *..
+//! ... .   . ... .   . .     .
+//!     .. ..     .   .
+//! ```
+//!
+//! A T-shaped piece would have 4 possible orientations (again, allowing top
+//! or bottom):
+//! ```plaintext
+//! *   * *..  *
+//! .. ..  .  ...
+//! .   .
+//! ```
+//!
+//! With this representation, we can recursively find all solutions, by picking
+//! the top row with empty pixels, and trying each piece such that its top-left
+//! pixel fills that hole.
+//!
+//! A board would be an NxM array, with some holes already filled.
+//! ```plaintext
+//! ......
+//! ......
+//! ......
+//! ...x..
+//! ```
+//!
+//! An attempted fit would either return a new board, e.g.
+//! ```plaintext
+//! aaaa..
+//! .a....
+//! ...x..
+//! ```
+//!
+//! or a failure (a piece tried to extend outside the board, or collided with another piece.)
+//!
+//! Each permutation of pieces + orientations leads to a deterministic solution attempt.
+
 #![cfg_attr(not(test), no_std)]
+#![warn(missing_docs)]
 
 extern crate alloc;
 
@@ -9,7 +60,7 @@ use core::fmt::{Debug, Display, Write as _};
 use log::{debug, info, trace};
 
 #[rustfmt::skip]
-pub const PIECES: [(char, [&str; 3]); 8] = [
+const PIECES: [(char, [&str; 3]); 8] = [
     ('R', [ // 2x3 rectangle
         "...",
         "...",
@@ -52,61 +103,15 @@ pub const PIECES: [(char, [&str; 3]); 8] = [
     ]),
 ];
 
-/*
-
-How to represent a piece position/rotation?
-
-Idea: fit pieces into place by their top-row pixel that is furthest left.
-
-For example, a 2x3 rectangle has only two orientations:
-*..    *.
-... -> ..
-       ..
-
-A 2x3 L-shaped piece would have:
-*   *   *   * *. *. *.. *..
-... .   . ... .   . .     .
-    .. ..     .   .
-
-A bar with an offset protrusion would have:
- *     *  *... *... *  *   *  *
-.... ....  .     .  .. .   . ..
-                    .  .. ..  .
-                    .  .   .  .
-
-A T-shaped piece would have 4 orientations:
-*   * *..  *
-.. ..  .  ...
-.   .
-
-I think with this representation, then I could recursively find all solutions,
-by picking the top row with empty pixels, and trying each piece such that its top-left
-pixel fills that hole.
-
-A board would be an NxM array, with some holes already filled.
-......
-......
-......
-...x..
-
-An attempted fit would either return a new board, e.g.
-aaaa..
-.a....
-...x..
-
-or a failure (a piece tried to extend outside the board, or collided with another piece.)
-
-Each permutation of pieces leads to a deterministic solution attempt.
-
-*/
-
+/// A 2d coordinate.
+#[allow(missing_docs)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pixel {
     pub x: u8,
     pub y: u8,
 }
 
-/// Implement ordering by row then column (y then x)
+// Implement ordering by row then column (y then x)
 impl PartialOrd for Pixel {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
@@ -133,12 +138,12 @@ impl From<&(u8, u8)> for Pixel {
     }
 }
 
-// contains a description of the piece geometry,
-// along with tools to rotate it through all the
-// unique orientations.
+/// A description of the piece and its geomotry.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Piece {
+    /// A character identifying the piece.
     pub id: char,
+    /// Coordinates of its pixels.
     pub pixels: Vec<Pixel>,
 }
 
@@ -226,7 +231,7 @@ impl Piece {
         self
     }
 
-    /// Rotate clockwise.
+    /// Rotate the piece clockwise.
     pub fn rotate(&self) -> Self {
         // A clockwise rotation means:
         // X = -Y (or N-Y for any integer N)
@@ -243,6 +248,7 @@ impl Piece {
         piece.canonical()
     }
 
+    /// Mirror the piece around the Y axis.
     pub fn flip(&self) -> Self {
         // A flip means:
         // X = -X (or N-X for any integer N)
@@ -268,10 +274,13 @@ const BOARD_HEIGHT: usize = 7;
 /// The contents of a square on the board.
 #[derive(Debug, Clone, Copy)]
 pub enum Square {
+    /// An empty square.
     Empty,
+    /// The border of the puzzle board.
     Border,
     /// The month and day we must leave empty.
     Date,
+    /// A square occupied by a piece.
     Full(PieceKind),
 }
 
@@ -310,8 +319,10 @@ impl From<&PieceKind> for char {
     }
 }
 
+/// A game board.
 #[derive(Clone)]
 pub struct Board {
+    /// The squares of the board.
     pub squares: [Square; BOARD_WIDTH * BOARD_HEIGHT],
 }
 
@@ -340,8 +351,12 @@ impl Display for Board {
 }
 
 impl Board {
+    /// An iterator over the squares.
+    ///
+    /// Each item is (x-coordinate, y-coordinate, contents).
     pub fn iter_squares(&self) -> impl Iterator<Item = (u32, u32, Square)> + '_ {
-        self.squares.iter().enumerate().map(|(idx, c)| {
+        // range.zip is equivalent to Iterator::enumerate but with a different integer type
+        (0u32..).zip(self.squares.iter()).map(|(idx, c)| {
             let x = (idx % 7) as u32;
             let y = (idx / 7) as u32;
             (x, y, *c)
@@ -350,10 +365,10 @@ impl Board {
 }
 
 #[derive(Debug)]
-pub struct Collision;
+struct Collision;
 
 impl Board {
-    pub fn fill_square(&mut self, kind: PieceKind, x: usize, y: usize) -> Result<(), Collision> {
+    fn fill_square(&mut self, kind: PieceKind, x: usize, y: usize) -> Result<(), Collision> {
         self.set_square(Square::Full(kind), x, y)
     }
 
@@ -403,7 +418,7 @@ impl Board {
         Pixel { x, y }
     }
 
-    pub fn try_place(&mut self, piece: &Piece) -> Result<(), Collision> {
+    fn try_place(&mut self, piece: &Piece) -> Result<(), Collision> {
         let board_raw_offset = self.first_empty();
         let offset = Board::offset_to_pixel(board_raw_offset);
         let piece_offset = piece.top_offset();
@@ -427,13 +442,18 @@ impl Board {
     }
 }
 
+/// Which sides of the pieces are allowed.
 pub enum FlipMode {
+    /// Allow both top and bottom sides.
     Both,
+    /// Allow only the top sides.
     Top,
+    /// Allow only the bottom sides.
     Bottom,
 }
 
 impl FlipMode {
+    /// Create all the pieces and their allowed orientations.
     pub fn create_pieces(&self) -> Vec<Choice<Piece>> {
         PIECES
             .iter()
@@ -444,7 +464,7 @@ impl FlipMode {
             .collect()
     }
 
-    pub fn create_choices(&self, piece: Piece) -> Choice<Piece> {
+    fn create_choices(&self, piece: Piece) -> Choice<Piece> {
         let mut choices = vec![];
         let (upside, downside) = match self {
             FlipMode::Both => (true, true),
@@ -473,9 +493,10 @@ impl FlipMode {
     }
 }
 
+/// All the allowed orientations for a piece.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Choice<T> {
-    pub choices: Vec<T>,
+    choices: Vec<T>,
 }
 
 impl<T> Display for Choice<T>
@@ -499,7 +520,7 @@ where
 }
 
 #[derive(Debug, Clone)]
-pub struct PermGen<T> {
+struct PermGen<T> {
     // Stores a bunch of choices, and provides an iterator
     // that can generate all permutations.
     pub items: Vec<Choice<T>>,
@@ -509,7 +530,7 @@ pub struct PermGen<T> {
 }
 
 #[derive(Debug)]
-pub enum PermStep<T> {
+enum PermStep<T> {
     Done,
     Perm(Vec<T>),
     Child(PermGen<T>),
@@ -519,7 +540,7 @@ impl<T> PermGen<T>
 where
     T: Debug + Clone,
 {
-    pub fn new(items: &[Choice<T>]) -> Self {
+    fn new(items: &[Choice<T>]) -> Self {
         Self {
             prefix: vec![],
             items: Vec::from(items),
@@ -595,7 +616,7 @@ where
     }
 }
 
-pub struct PermIter<T> {
+struct PermIter<T> {
     stack: Vec<PermGen<T>>,
 }
 
@@ -626,7 +647,14 @@ where
     }
 }
 
+/// Create the board for a specific date.
+///
+/// Note that this allows invalid dates such as February 31, as they are
+/// possible on the board.
 pub fn board_for_date(month: usize, day: usize) -> Board {
+    assert!(month >= 1 && month <= 12);
+    assert!(day >= 1 && day <= 31);
+
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
@@ -662,12 +690,14 @@ pub fn board_for_date(month: usize, day: usize) -> Board {
     board
 }
 
+/// A board solver.
 pub struct Solver {
     stack: Vec<(Board, PermGen<Piece>)>,
     solutions_count: usize,
 }
 
 impl Solver {
+    /// Create a new solver for a specific board and set of pieces.
     pub fn new(board: Board, pieces: Vec<Choice<Piece>>) -> Self {
         let tup = (board, PermGen::new(&pieces));
         Solver {
@@ -676,10 +706,12 @@ impl Solver {
         }
     }
 
+    // FIXME: this is not a good API.
     pub fn solutions_count(&self) -> usize {
         self.solutions_count
     }
 
+    /// Return a new solution, if one is possible.
     pub fn solve(&mut self) -> Option<Board> {
         loop {
             let (board, perm_gen) = match self.stack.last_mut() {
