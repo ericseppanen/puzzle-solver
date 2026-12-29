@@ -38,16 +38,17 @@ fn main() {
     for day in day_range {
         let board = board_for_date(options.month, day);
         let mut solver = Solver::new(board, pieces.clone());
+        let mut count = 0u32;
         loop {
             match solver.solve() {
                 Some(sol) => {
                     info!("{}", sol);
+                    count += 1;
                     if !options.find_all {
                         break;
                     }
                 }
                 None => {
-                    let count = solver.solutions_count();
                     if count == 0 {
                         error!("No solutions found!\n");
                     } else {

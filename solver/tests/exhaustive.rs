@@ -11,11 +11,11 @@ fn exhaustive() {
         for day in 1..=31 {
             let board = board_for_date(month, day);
             let mut solver = Solver::new(board, pieces.clone());
+            let mut count = 0;
             while let Some(_sol) = solver.solve() {
                 //eprintln!("{_sol}");
+                count += 1;
             }
-
-            let count = solver.solutions_count();
             eprintln!("Found {count} solutions for {month}/{day}");
             day_solutions.push(count);
         }

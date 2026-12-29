@@ -706,11 +706,6 @@ impl Solver {
         }
     }
 
-    // FIXME: this is not a good API.
-    pub fn solutions_count(&self) -> usize {
-        self.solutions_count
-    }
-
     /// Return a new solution, if one is possible.
     pub fn solve(&mut self) -> Option<Board> {
         loop {
