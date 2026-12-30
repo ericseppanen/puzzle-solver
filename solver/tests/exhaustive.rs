@@ -1,6 +1,7 @@
 use solver::{board_for_date, FlipMode, Solver};
 
 #[test]
+#[cfg_attr(debug_assertions, ignore = "too slow, will only run in release mode")]
 fn exhaustive() {
     let flip_mode = FlipMode::Top;
     let pieces = flip_mode.create_pieces();
