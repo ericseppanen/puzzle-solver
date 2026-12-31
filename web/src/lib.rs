@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-use solver::{board_for_date, FlipMode, PieceKind, Solver, Square};
+use solver::{Board, Day, FlipMode, Month, PieceKind, Solver, Square};
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement};
 
@@ -16,7 +16,7 @@ struct Geometry {
 }
 
 impl Geometry {
-    fn from_board(board: &Board) -> Self {
+    fn from_board(board: &HtmlBoard) -> Self {
         let x_lines = 7;
         let y_lines = 7;
 
@@ -36,15 +36,15 @@ impl Geometry {
     }
 }
 
-struct Board {
+struct HtmlBoard {
     canvas_width: u32,
     canvas_height: u32,
     canvas: HtmlCanvasElement,
 }
 
-impl Board {
+impl HtmlBoard {
     fn new(canvas: HtmlCanvasElement) -> Self {
-        Board {
+        HtmlBoard {
             canvas_width: canvas.width(),
             canvas_height: canvas.height(),
             canvas,
@@ -93,9 +93,9 @@ impl Board {
 #[wasm_bindgen]
 pub struct State {
     #[allow(dead_code)]
-    month: usize,
+    month: Month,
     #[allow(dead_code)]
-    day: usize,
+    day: Day,
     solver: Solver,
     canvas: HtmlCanvasElement,
 }
@@ -103,8 +103,10 @@ pub struct State {
 #[wasm_bindgen]
 impl State {
     pub fn new(month: usize, day: usize, canvas: HtmlCanvasElement) -> Self {
+        let month = Month::new(month);
+        let day = Day::new(day);
         let pieces = FlipMode::Both.create_pieces();
-        let pboard = board_for_date(month, day);
+        let pboard = Board::for_date(month, day);
         let solver = Solver::new(pboard, pieces);
         State {
             month,
@@ -115,7 +117,7 @@ impl State {
     }
 
     pub fn next_solution(&mut self) {
-        let board = Board::new(self.canvas.clone());
+        let board = HtmlBoard::new(self.canvas.clone());
         board.draw_grid();
 
         if let Some(solution) = self.solver.solve() {

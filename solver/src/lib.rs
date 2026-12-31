@@ -57,7 +57,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 use core::fmt::{Debug, Display, Write as _};
-use log::{debug, info, trace};
+use log::{debug, trace};
 use tinyvec::ArrayVec;
 
 #[rustfmt::skip]
@@ -330,6 +330,50 @@ impl From<&PieceKind> for char {
     }
 }
 
+/// A month number, between 1 and 12.
+#[derive(Clone, Copy, Debug)]
+pub struct Month(u8);
+
+impl Display for Month {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
+impl Month {
+    /// Construct a `Month`.
+    ///
+    /// Will panic if the day is not in the range [1, 31].
+    pub fn new(month: impl TryInto<u8>) -> Self {
+        match month.try_into() {
+            Ok(month @ 1..=12) => Self(month),
+            _ => panic!("month out of range"),
+        }
+    }
+}
+
+/// A day of the month, between 1 and 31.
+#[derive(Clone, Copy, Debug)]
+pub struct Day(u8);
+
+impl Display for Day {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
+impl Day {
+    /// Construct a `Day`.
+    ///
+    /// Will panic if the day is not in the range [1, 31].
+    pub fn new(day: impl TryInto<u8>) -> Self {
+        match day.try_into() {
+            Ok(day @ 1..=31) => Self(day),
+            _ => panic!("day out of range"),
+        }
+    }
+}
+
 /// A game board.
 #[derive(Clone)]
 pub struct Board {
@@ -362,6 +406,40 @@ impl Display for Board {
 }
 
 impl Board {
+    /// Create the board for a specific date.
+    ///
+    /// Note that this allows invalid dates such as February 31, as they are
+    /// possible on the board.
+    pub fn for_date(month: Month, day: Day) -> Board {
+        let month = month.0 - 1;
+        let day = day.0 - 1;
+
+        let mut board = Board::default();
+
+        // Weird board boundary.
+        board.set_border(6, 0).unwrap();
+        board.set_border(6, 1).unwrap();
+        board.set_border(3, 6).unwrap();
+        board.set_border(4, 6).unwrap();
+        board.set_border(5, 6).unwrap();
+        board.set_border(6, 6).unwrap();
+
+        // Months occupy the first two rows.
+        // Dirty hack: don't use offset_to_pixel because it doesn't
+        // account for the board obstruction in the upper right.
+        let my = month / 6;
+        let mx = month % 6;
+        board.set_date(mx, my).unwrap();
+
+        // Days start at x=0, y=2.
+        let day1_offset = BOARD_WIDTH * 2;
+        let day_offset = day1_offset + usize::from(day);
+        let day_pixel = Board::offset_to_pixel(day_offset);
+        board.set_date(day_pixel.x, day_pixel.y).unwrap();
+
+        board
+    }
+
     /// An iterator over the squares.
     ///
     /// Each item is (x-coordinate, y-coordinate, contents).
@@ -383,12 +461,14 @@ impl Board {
         self.set_square(Square::Full(kind), x, y)
     }
 
+    /// Mark a board square as being the border.
     fn set_border(&mut self, x: usize, y: usize) -> Result<(), Collision> {
         self.set_square(Square::Border, x, y)
     }
 
-    fn set_date(&mut self, x: usize, y: usize) -> Result<(), Collision> {
-        self.set_square(Square::Date, x, y)
+    /// Mark a board square as containing part of the date.
+    fn set_date(&mut self, x: impl Into<usize>, y: impl Into<usize>) -> Result<(), Collision> {
+        self.set_square(Square::Date, x.into(), y.into())
     }
 
     fn set_square(&mut self, square: Square, x: usize, y: usize) -> Result<(), Collision> {
@@ -688,49 +768,6 @@ where
             }
         }
     }
-}
-
-/// Create the board for a specific date.
-///
-/// Note that this allows invalid dates such as February 31, as they are
-/// possible on the board.
-pub fn board_for_date(month: usize, day: usize) -> Board {
-    assert!((1..=12).contains(&month));
-    assert!((1..=31).contains(&day));
-
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let month = month - 1;
-    info!("board for {} {}", MONTHS[month], day);
-    assert!(day <= 31);
-    let day = day - 1;
-
-    let mut board = Board::default();
-
-    // Weird board boundary.
-    board.set_border(6, 0).unwrap();
-    board.set_border(6, 1).unwrap();
-    board.set_border(3, 6).unwrap();
-    board.set_border(4, 6).unwrap();
-    board.set_border(5, 6).unwrap();
-    board.set_border(6, 6).unwrap();
-
-    // Months occupy the first two rows.
-    // Dirty hack: don't use offset_to_pixel because it doesn't
-    // account for the board obstruction in the upper right.
-    let my = month / 6;
-    let mx = month % 6;
-    board.set_date(mx, my).unwrap();
-
-    // Days start at x=0, y=2.
-    let day1_offset = BOARD_WIDTH * 2;
-    let day_offset = day1_offset + day;
-    let day_pixel = Board::offset_to_pixel(day_offset);
-    let (dx, dy) = (day_pixel.x.into(), day_pixel.y.into());
-    board.set_date(dx, dy).unwrap();
-
-    board
 }
 
 /// A board solver.

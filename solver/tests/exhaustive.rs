@@ -1,4 +1,4 @@
-use solver::{board_for_date, FlipMode, Solver};
+use solver::{Board, Day, FlipMode, Month, Solver};
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "too slow, will only run in release mode")]
@@ -8,9 +8,11 @@ fn exhaustive() {
 
     let mut month_solutions = Vec::new();
     for month in 1..=12 {
+        let month = Month::new(month);
         let mut day_solutions = Vec::new();
         for day in 1..=31 {
-            let board = board_for_date(month, day);
+            let day = Day::new(day);
+            let board = Board::for_date(month, day);
             let mut solver = Solver::new(board, pieces.clone());
             let mut count = 0;
             while let Some(_sol) = solver.solve() {
